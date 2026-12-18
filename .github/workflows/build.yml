@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,7 +22,7 @@ jobs:
           node-version: '20'
 
       - name: Set up Java JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -44,17 +47,58 @@ jobs:
           echo "" >> android/gradle.properties
           echo "android.suppressUnsupportedCompileSdk=35,36" >> android/gradle.properties
 
-      - name: Fix Top & Bottom Safe Area Insets (Android 15/16 Edge-to-Edge)
+      - name: Configure Play Store Signing & Auto VersionCode
         run: |
-          MAIN_ACT="android/app/src/main/java/com/ekohunter/globalpro/MainActivity.java"
-          mkdir -p "$(dirname "$MAIN_ACT")"
-          cat << 'EOF' > "$MAIN_ACT"
-          package com.ekohunter.globalpro;
+          cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              defaultConfig {
+                  def runNum = System.getenv("GITHUB_RUN_NUMBER")
+                  versionCode runNum ? Integer.parseInt(runNum) : 1
+                  versionName "2.0." + (runNum ?: "1")
+              }
+              signingConfigs {
+                  release {
+                      if (System.getenv("KEYSTORE_PASSWORD")) {
+                          storeFile file("release-key.jks")
+                          storePassword System.getenv("KEYSTORE_PASSWORD")
+                          keyAlias System.getenv("KEY_ALIAS")
+                          keyPassword System.getenv("KEY_PASSWORD")
+                      }
+                  }
+              }
+              buildTypes {
+                  release {
+                      if (System.getenv("KEYSTORE_PASSWORD")) {
+                          signingConfig signingConfigs.release
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Opt-Out Forced Edge-to-Edge & Fix Top/Bottom System Bars
+        run: |
+          STYLES="android/app/src/main/res/values/styles.xml"
+          if [ -f "$STYLES" ] && ! grep -q "windowOptOutEdgeToEdgeEnforcement" "$STYLES"; then
+            sed -i 's|<resources>|<resources xmlns:tools="http://schemas.android.com/tools">|g' "$STYLES"
+            sed -i 's|<item name="windowNoTitle">true</item>|<item name="windowNoTitle">true</item>\n        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>|g' "$STYLES"
+          fi
+
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          PKG_LINE=$(grep "^package " "$MAIN_ACT" | head -n 1)
+
+          cat << EOF > "$MAIN_ACT"
+          $PKG_LINE
 
           import android.graphics.Color;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.view.DisplayCutout;
           import android.view.View;
+          import android.view.ViewGroup;
           import android.view.Window;
+          import android.view.WindowInsets;
           import androidx.core.graphics.Insets;
           import androidx.core.view.ViewCompat;
           import androidx.core.view.WindowCompat;
@@ -63,12 +107,13 @@ jobs:
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
 
                   Window window = getWindow();
-                  WindowCompat.setDecorFitsSystemWindows(window, false);
+                  WindowCompat.setDecorFitsSystemWindows(window, true);
                   window.setStatusBarColor(Color.parseColor("#070d19"));
                   window.setNavigationBarColor(Color.parseColor("#050911"));
                   window.getDecorView().setBackgroundColor(Color.parseColor("#070d19"));
@@ -80,16 +125,100 @@ jobs:
                       controller.setAppearanceLightNavigationBars(false);
                   }
 
-                  View contentView = findViewById(android.R.id.content);
-                  if (contentView != null) {
-                      ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
-                          Insets bars = windowInsets.getInsets(
-                              WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-                          );
-                          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                          return WindowInsetsCompat.CONSUMED;
-                      });
-                      ViewCompat.requestApplyInsets(contentView);
+                  final View decorView = window.getDecorView();
+                  ViewCompat.setOnApplyWindowInsetsListener(decorView, (v, insets) -> {
+                      WindowInsetsCompat result = ViewCompat.onApplyWindowInsets(v, insets);
+                      v.post(this::applySafeMargins);
+                      return result;
+                  });
+
+                  decorView.post(this::applySafeMargins);
+                  decorView.getViewTreeObserver().addOnGlobalLayoutListener(this::applySafeMargins);
+              }
+
+              private void applySafeMargins() {
+                  Window window = getWindow();
+                  if (window == null) return;
+                  View decorView = window.getDecorView();
+                  View contentObj = findViewById(android.R.id.content);
+                  if (!(contentObj instanceof ViewGroup)) return;
+                  ViewGroup contentView = (ViewGroup) contentObj;
+                  int childCount = contentView.getChildCount();
+                  if (childCount == 0) return;
+
+                  int targetTop = 0;
+                  int targetBottom = 0;
+                  int targetLeft = 0;
+                  int targetRight = 0;
+
+                  WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(decorView);
+                  if (rootInsets != null) {
+                      Insets sysBars = rootInsets.getInsets(
+                          WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                      );
+                      Insets statusIgnoring = rootInsets.getInsetsIgnoringVisibility(
+                          WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()
+                      );
+                      targetTop = Math.max(sysBars.top, statusIgnoring.top);
+                      targetBottom = sysBars.bottom;
+                      targetLeft = sysBars.left;
+                      targetRight = sysBars.right;
+                  }
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                      WindowInsets rawInsets = decorView.getRootWindowInsets();
+                      if (rawInsets != null) {
+                          DisplayCutout cutout = rawInsets.getDisplayCutout();
+                          if (cutout != null) {
+                              targetTop = Math.max(targetTop, cutout.getSafeInsetTop());
+                              targetBottom = Math.max(targetBottom, cutout.getSafeInsetBottom());
+                              targetLeft = Math.max(targetLeft, cutout.getSafeInsetLeft());
+                              targetRight = Math.max(targetRight, cutout.getSafeInsetRight());
+                          }
+                      }
+                  }
+
+                  int statusResId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+                  if (statusResId > 0) {
+                      targetTop = Math.max(targetTop, getResources().getDimensionPixelSize(statusResId));
+                  }
+
+                  if (targetTop == 0) {
+                      targetTop = Math.round(28f * getResources().getDisplayMetrics().density);
+                  }
+
+                  int[] loc = new int[2];
+                  contentView.getLocationOnScreen(loc);
+                  int contentTopOnScreen = loc[1];
+                  int neededTop = Math.max(0, targetTop - contentTopOnScreen);
+
+                  int decorHeight = decorView.getHeight();
+                  int contentBottomOnScreen = contentTopOnScreen + contentView.getHeight();
+                  int neededBottom;
+                  if (decorHeight > 0 && contentView.getHeight() > 0) {
+                      int safeBottomY = decorHeight - targetBottom;
+                      neededBottom = Math.max(0, contentBottomOnScreen - safeBottomY);
+                  } else {
+                      neededBottom = targetBottom;
+                  }
+
+                  for (int i = 0; i < childCount; i++) {
+                      View child = contentView.getChildAt(i);
+                      if (child == null) continue;
+                      ViewGroup.LayoutParams rawLp = child.getLayoutParams();
+                      if (rawLp instanceof ViewGroup.MarginLayoutParams) {
+                          ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+                          if (lp.topMargin != neededTop ||
+                              lp.bottomMargin != neededBottom ||
+                              lp.leftMargin != targetLeft ||
+                              lp.rightMargin != targetRight) {
+                              lp.topMargin = neededTop;
+                              lp.bottomMargin = neededBottom;
+                              lp.leftMargin = targetLeft;
+                              lp.rightMargin = targetRight;
+                              child.setLayoutParams(lp);
+                          }
+                      }
                   }
               }
           }
@@ -115,7 +244,7 @@ jobs:
         working-directory: ./android
         run: ./gradlew assembleDebug
 
-      - name: Build Signed Release AAB + APK (Only if Keystore is set)
+      - name: Build Signed Release AAB + APK (Play Store)
         working-directory: ./android
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -124,14 +253,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
-            ./gradlew bundleRelease assembleRelease \
-              -Pandroid.injected.signing.store.file=$(pwd)/app/release-key.jks \
-              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            echo "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > app/release-key.jks
+            ./gradlew bundleRelease assembleRelease
+            rm -f app/release-key.jks
           else
-            echo "Keystore non configurato: salto la build Release firmata."
+            echo "Keystore non configurato nei Secrets: salto la creazione del file .aab."
           fi
 
       - name: Upload Test APK Artifact
