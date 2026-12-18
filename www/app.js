@@ -1,39 +1,94 @@
 (function() {
-  // ---- CONFIGURATION (Replace IDs before final Play Store production release) ----
-  const CONFIG = {
-    // Official Google AdMob Test Banner ID (shows safe test banner until you swap in your real AdMob Banner Unit ID)
-    ADMOB_BANNER_ID: "ca-app-pub-3940256099942544/6300978111",
-    IS_TESTING_ADS: true, // Change to false when inserting your real AdMob Banner Unit ID
-    // Google Play Console In-App Product ID (Create a One-time product with this exact ID in Play Console)
-    PLAY_BILLING_NO_ADS_ID: "remove_ads_forever"
+  // =========================================================================
+  // CONFIGURAZIONE INCASSO & SBLOCCO CLIENTI (NON INSERIRE NUMERI DI CARTA!)
+  // =========================================================================
+  const PAYMENT_CONFIG = {
+    // Link dove il cliente clicca e ti paga (es. PayPal.Me, Revolut.Me o Stripe Payment Link):
+    PAYMENT_URL: "https://paypal.me/TuoLinkPagamento",
+    // Prezzo mostrato sul pulsante di pagamento nell'app dei clienti:
+    PRICE_LABEL: "49 €",
+    // Opzionale: se vuoi mostrare anche l'IBAN per bonifico (lascia "" per nasconderlo):
+    IBAN_DISPLAY: "",
+    // Il tuo numero WhatsApp con prefisso internazionale senza il '+' (es. "393331234567"):
+    WHATSAPP_NUMBER: "393330000000",
+    // La tua email per ricevere le richieste di sblocco:
+    OWNER_EMAIL: "tuamail@esempio.com",
+    // Limite giornaliero gratuito nella versione Clienti:
+    DAILY_LIMIT: 100,
+    // Chiave segreta che collega il tuo Generatore Master ai codici dei clienti:
+    MASTER_SECRET: "EKOHUNTER-PRO-2026-KEY"
   };
 
-  const USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
-    "Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+  const EDITION = window.EKO_EDITION || "CLIENT"; // "OWNER" oppure "CLIENT"
+  const IS_OWNER = EDITION === "OWNER";
+
+  const RELAY_ROUTES = [
+    { name: "Native Direct", wrap: (u) => u },
+    { name: "Relay Mirror", wrap: (u) => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u) }
   ];
 
-  // Public CORS/HTML Relay fallbacks (used automatically when native CapacitorHttp needs alternate routes)
-  const SEARCH_ROUTES = [
-    { name: "Direct Native", buildUrl: (u) => u },
-    { name: "AllOrigins Relay", buildUrl: (u) => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u) },
-    { name: "Codetabs Relay", buildUrl: (u) => "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u) }
-  ];
+  // ---- DEVICE ID & DETERMINISTIC LICENSE KEY ENGINE ----
+  function getOrCreateDeviceId() {
+    let saved = localStorage.getItem("eko_device_id");
+    if (!saved) {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let p1 = "", p2 = "";
+      for (let i = 0; i < 4; i++) {
+        p1 += chars[Math.floor(Math.random() * chars.length)];
+        p2 += chars[Math.floor(Math.random() * chars.length)];
+      }
+      saved = `EKO-${p1}-${p2}`;
+      localStorage.setItem("eko_device_id", saved);
+    }
+    return saved;
+  }
 
-  // Application State
+  function computeUnlockCode(deviceIdInput) {
+    const cleanId = String(deviceIdInput || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (cleanId.length < 6) return "";
+    const payload = `${cleanId}::${PAYMENT_CONFIG.MASTER_SECRET}::UNLIMITED`;
+    let h1 = 0x811c9dc5;
+    let h2 = 0x00001505;
+    for (let i = 0; i < payload.length; i++) {
+      const c = payload.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 = (Math.imul(h2, 33) ^ c) >>> 0;
+    }
+    const part1 = h1.toString(16).toUpperCase().padStart(8, "0").slice(0, 4);
+    const part2 = h2.toString(16).toUpperCase().padStart(8, "0").slice(-4);
+    return `PRO-${part1}-${part2}`;
+  }
+
+  function getTodayStamp() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function getDailyCount() {
+    const raw = JSON.parse(localStorage.getItem("eko_daily_tracker") || "{}");
+    const today = getTodayStamp();
+    return raw.date === today ? (raw.count || 0) : 0;
+  }
+
+  function incrementDailyCount() {
+    const today = getTodayStamp();
+    const next = getDailyCount() + 1;
+    localStorage.setItem("eko_daily_tracker", JSON.stringify({ date: today, count: next }));
+    return next;
+  }
+
+  // ---- APPLICATION STATE ----
   const state = {
-    lang: localStorage.getItem("eko_lang") || "en", // Default English as requested
+    deviceId: getOrCreateDeviceId(),
+    isUnlocked: IS_OWNER || localStorage.getItem("eko_license_unlocked") === "true",
+    lang: localStorage.getItem("eko_lang") || "en",
     market: localStorage.getItem("eko_market") || "IT",
     speedMode: localStorage.getItem("eko_speed") || "safe",
     strictVerified: localStorage.getItem("eko_strict") !== "false",
-    isProNoAds: localStorage.getItem("eko_pro_noads") === "true",
     isRunning: false,
     routeIdx: 0,
-    uaIdx: 0,
     ipRotations: 0,
-    exitIp: "Checking...",
+    exitIp: "...",
     sitesReadSession: 0,
     sitesPerMin: 0,
     currentBatchCities: "Ready",
@@ -45,7 +100,6 @@
 
   let scanStartTime = 0;
 
-  // ---- HELPERS & UI TRANSLATION ----
   function t(key) {
     const dict = window.I18N[state.lang] || window.I18N.en;
     return dict[key] || window.I18N.en[key] || key;
@@ -56,12 +110,65 @@
     el.textContent = msg;
     el.style.display = "block";
     clearTimeout(window.__toastTimer);
-    window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 3200);
+    window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 3400);
   }
 
   function saveStorage() {
     localStorage.setItem("eko_archive_leads", JSON.stringify(state.archiveLeads));
     localStorage.setItem("eko_remembered_domains", JSON.stringify(Array.from(state.rememberedDomains)));
+  }
+
+  function switchTab(tabId) {
+    document.querySelectorAll(".tab-view").forEach(v => v.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    document.getElementById(tabId).classList.add("active");
+    const btn = document.querySelector(`.nav-btn[data-target="${tabId}"]`);
+    if (btn) btn.classList.add("active");
+  }
+
+  // ---- UI RENDERING ----
+  function updateLicenseAndQuotaUI() {
+    const quotaCard = document.getElementById("quotaCard");
+    const clientPanel = document.getElementById("clientUnlockPanel");
+    const ownerPanel = document.getElementById("ownerKeygenPanel");
+    const navLabel = document.getElementById("navLicenseLabel");
+    const titleEl = document.getElementById("appTitleText");
+
+    if (IS_OWNER) {
+      titleEl.textContent = "EkoHunter Master";
+      quotaCard.style.display = "none";
+      clientPanel.style.display = "none";
+      ownerPanel.style.display = "block";
+      navLabel.textContent = "Keygen";
+      return;
+    }
+
+    ownerPanel.style.display = "none";
+    clientPanel.style.display = "block";
+    document.getElementById("valMyDeviceId").textContent = state.deviceId;
+    document.getElementById("btnOpenPayLink").textContent =
+      t("btnPayLabel").replace("{price}", PAYMENT_CONFIG.PRICE_LABEL);
+
+    if (PAYMENT_CONFIG.IBAN_DISPLAY) {
+      document.getElementById("ibanBox").style.display = "block";
+      document.getElementById("valIbanText").textContent = PAYMENT_CONFIG.IBAN_DISPLAY;
+    }
+
+    if (state.isUnlocked) {
+      quotaCard.style.display = "none";
+      document.getElementById("proUnlockedBanner").style.display = "block";
+      document.getElementById("clientLockSteps").style.display = "none";
+    } else {
+      quotaCard.style.display = "block";
+      document.getElementById("proUnlockedBanner").style.display = "none";
+      document.getElementById("clientLockSteps").style.display = "block";
+      const used = getDailyCount();
+      const max = PAYMENT_CONFIG.DAILY_LIMIT;
+      document.getElementById("valDailyCount").textContent = used;
+      document.getElementById("valDailyMax").textContent = max;
+      const pct = Math.min(100, Math.round((used / max) * 100));
+      document.getElementById("quotaFillBar").style.width = pct + "%";
+    }
   }
 
   function applyTranslations() {
@@ -74,7 +181,6 @@
       }
     });
 
-    // Update status badge
     const badge = document.getElementById("statusBadge");
     if (state.isRunning) {
       badge.textContent = t("statusRunning");
@@ -84,78 +190,73 @@
       badge.classList.remove("running");
     }
 
-    // Populate User Guide in selected language
     const guideList = document.getElementById("guideStepsList");
     guideList.innerHTML = "";
     const steps = (window.I18N[state.lang] || window.I18N.en).guideSteps || [];
-    steps.forEach(stepText => {
+    steps.forEach(txt => {
       const li = document.createElement("li");
-      li.textContent = stepText;
+      li.textContent = txt;
       guideList.appendChild(li);
     });
 
-    updateProUI();
+    updateLicenseAndQuotaUI();
     updateStatsUI();
   }
 
   function updateStatsUI() {
     document.getElementById("valExitIp").textContent = state.exitIp;
     document.getElementById("valIpUnlocks").textContent = state.ipRotations;
-    document.getElementById("valActiveProxies").textContent = SEARCH_ROUTES.length;
+    document.getElementById("valActiveProxies").textContent = RELAY_ROUTES.length;
     document.getElementById("valSpeed").textContent = state.sitesPerMin;
     document.getElementById("valBatchCities").textContent = state.currentBatchCities;
     document.getElementById("valSitesRead").textContent = state.sitesReadSession;
     document.getElementById("valTargetWave").textContent = state.currentTargetDesc;
 
     document.getElementById("statSession").textContent = state.sessionLeads.length;
-    const corpSession = state.sessionLeads.filter(l => l.vat || l.entity).length;
-    document.getElementById("statCorporate").textContent = corpSession;
+    document.getElementById("statCorporate").textContent =
+      state.sessionLeads.filter(l => l.vat || l.entity).length;
     document.getElementById("statArchive").textContent = state.archiveLeads.length;
     document.getElementById("statRemembered").textContent = state.rememberedDomains.size;
 
-    const exportBtn = document.getElementById("btnExportArchive");
-    exportBtn.textContent = t("btnExportAll").replace("{count}", state.archiveLeads.length);
+    document.getElementById("btnExportArchive").textContent =
+      t("btnExportAll").replace("{count}", state.archiveLeads.length);
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
   }
 
   function renderLeadsList() {
     const container = document.getElementById("leadsContainer");
-    const listToShow = state.sessionLeads.length > 0
+    const list = state.sessionLeads.length > 0
       ? state.sessionLeads.slice().reverse().slice(0, 40)
       : state.archiveLeads.slice().reverse().slice(0, 25);
 
-    if (listToShow.length === 0) {
-      container.innerHTML = `<div style="color:#64748b;font-size:0.86rem;padding:10px 0;">—</div>`;
+    if (list.length === 0) {
+      container.innerHTML = `<div style="color:#64748b;font-size:0.85rem;padding:8px 0;">—</div>`;
       return;
     }
 
-    container.innerHTML = listToShow.map((lead, idx) => {
-      const displayNum = (state.sessionLeads.length > 0 ? state.sessionLeads.length : state.archiveLeads.length) - idx;
-      const entityStr = lead.entity ? ` (${lead.entity})` : "";
-      const waStr = lead.phone ? ` | Tel/WA: ${lead.phone}` : "";
-      const vatBadge = lead.vat ? `<span class="vat-badge">${lead.vat}</span>` : "";
+    const totalCount = state.sessionLeads.length > 0 ? state.sessionLeads.length : state.archiveLeads.length;
+    container.innerHTML = list.map((lead, idx) => {
+      const num = totalCount - idx;
+      const ent = lead.entity ? ` (${lead.entity})` : "";
+      const phone = lead.phone ? ` | Tel: ${lead.phone}` : "";
+      const vatBadge = lead.vat ? `<span class="vat-badge">${escapeHtml(lead.vat)}</span>` : "";
       return `
         <div class="lead-item">
-          <div class="lead-title">[${displayNum}] ${escapeHtml(lead.name)}${escapeHtml(entityStr)}</div>
-          <div class="lead-contact">${escapeHtml(lead.email || lead.url)}${escapeHtml(waStr)}</div>
+          <div class="lead-title">[${num}] ${escapeHtml(lead.name)}${escapeHtml(ent)}</div>
+          <div class="lead-contact">${escapeHtml(lead.email || lead.url)}${escapeHtml(phone)}</div>
           <div class="lead-meta">${vatBadge}${escapeHtml(lead.city)} [${escapeHtml(lead.market)}] | ${escapeHtml(lead.products)}</div>
         </div>
       `;
     }).join("");
   }
 
-  function escapeHtml(s) {
-    return String(s || "").replace(/[&<>"']/g, c => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
-  }
-
-  // ---- NETWORK & ANTI-BAN HTTP FETCHER ----
-  async function smartFetchHtml(targetUrl, timeoutMs = 9500) {
-    const ua = USER_AGENTS[state.uaIdx % USER_AGENTS.length];
-    const route = SEARCH_ROUTES[state.routeIdx % SEARCH_ROUTES.length];
-    const finalUrl = route.buildUrl(targetUrl);
-
-    // Prefer Native CapacitorHttp when running inside Android APK (bypasses browser CORS completely)
+  // ---- NETWORK ENGINE ----
+  async function fetchPageHtml(targetUrl, timeoutMs = 9500) {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp && state.routeIdx === 0) {
       try {
         const res = await window.Capacitor.Plugins.CapacitorHttp.get({
@@ -163,27 +264,21 @@
           connectTimeout: timeoutMs,
           readTimeout: timeoutMs,
           headers: {
-            "User-Agent": ua,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.8,it;q=0.7,de;q=0.7,fr;q=0.7"
+            "Accept": "text/html,application/xhtml+xml",
+            "Accept-Language": "en-US,en;q=0.8,nl;q=0.7,it;q=0.7,de;q=0.7,fr;q=0.7"
           }
         });
         if (res && res.status >= 200 && res.status < 400 && typeof res.data === "string") {
           return res.data;
         }
-      } catch (e) {
-        // Fallback to relay route on error
-      }
+      } catch (e) {}
     }
 
-    // Standard Fetch (works with Relay routes in WebView & Browser testing)
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const fetchUrl = (state.routeIdx === 0 && !window.Capacitor)
-        ? SEARCH_ROUTES[1].buildUrl(targetUrl)
-        : finalUrl;
-      const resp = await fetch(fetchUrl, { signal: controller.signal });
+      const route = RELAY_ROUTES[(!window.Capacitor && state.routeIdx === 0) ? 1 : (state.routeIdx % RELAY_ROUTES.length)];
+      const resp = await fetch(route.wrap(targetUrl), { signal: controller.signal });
       clearTimeout(timer);
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       return await resp.text();
@@ -195,292 +290,263 @@
 
   async function refreshExitIp() {
     try {
-      const resp = await fetch("https://api.ipify.org?format=json");
-      const data = await resp.json();
-      if (data && data.ip) {
-        state.exitIp = data.ip;
-        updateStatsUI();
-      }
+      const r = await fetch("https://api.ipify.org?format=json");
+      const d = await r.json();
+      if (d && d.ip) state.exitIp = d.ip;
     } catch (e) {
-      state.exitIp = "Protected Route #" + (state.routeIdx + 1);
-      updateStatsUI();
+      state.exitIp = "Route #" + (state.routeIdx + 1);
     }
+    updateStatsUI();
   }
 
-  function rotateAntiBanRoute(manual = false) {
-    state.routeIdx = (state.routeIdx + 1) % SEARCH_ROUTES.length;
-    state.uaIdx = (state.uaIdx + 1) % USER_AGENTS.length;
+  function rotateRoute(manual = false) {
+    state.routeIdx = (state.routeIdx + 1) % RELAY_ROUTES.length;
     state.ipRotations += 1;
     refreshExitIp();
-    updateStatsUI();
     if (manual) showToast(t("toastIpRotated"));
   }
 
-  // Human-like randomized anti-ban pacing delay
-  function getPacingDelayMs() {
-    if (state.speedMode === "stealth") {
-      return 6800 + Math.floor(Math.random() * 3800); // ~6-8 sites/min
-    }
-    if (state.speedMode === "fast") {
-      return 2400 + Math.floor(Math.random() * 1600); // ~16-20 sites/min
-    }
-    // Default "safe": 10-14 sites/min (sweet spot against IP rate-limiting)
+  function getDelayMs() {
+    if (state.speedMode === "stealth") return 6800 + Math.floor(Math.random() * 3400);
+    if (state.speedMode === "fast") return 2400 + Math.floor(Math.random() * 1500);
     return 3800 + Math.floor(Math.random() * 2200);
   }
 
-  function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
-
-  // ---- SEARCH DISCOVERY & COMPANY VERIFICATION ----
-  const BLOCKED_DOMAINS = [
-    "facebook.com", "instagram.com", "linkedin.com", "youtube.com", "wikipedia.org",
-    "amazon.", "ebay.", "pinterest.", "paginegialle.", "yelp.", "houzz.", "trustpilot.",
-    "kompass.com", "europages.", "bing.com", "duckduckgo.com", "google.", "tiktok.com",
-    "jaunes.fr", "pagesjaunes.", "gelbeseiten.de", "wlw.de", "yell.com", "checkatrade.com", "angi.com", "bbb.org"
+  const SKIP_HOSTS = [
+    "facebook.", "instagram.", "linkedin.", "youtube.", "wikipedia.", "amazon.", "ebay.",
+    "pinterest.", "paginegialle.", "yelp.", "houzz.", "trustpilot.", "kompass.", "europages.",
+    "duckduckgo.", "google.", "bing.", "tiktok.", "pagesjaunes.", "gelbeseiten.", "yell.",
+    "detelefoongids.nl", "openingstijden.nl", "werkspot.nl", "marktplaats.nl", "kvk.nl"
   ];
 
-  function extractCandidateUrlsFromSerp(html) {
-    const urls = new Set();
-    // Match href URLs and uddg encoded URLs from DuckDuckGo Lite / HTML / Brave / Bing
-    const uddgMatches = html.matchAll(/uddg=([^&"'>]+)/g);
-    for (const m of uddgMatches) {
+  function parseCandidateDomains(serpHtml) {
+    const rawSet = new Set();
+    for (const m of serpHtml.matchAll(/uddg=([^&"'>]+)/g)) {
       try {
-        const decoded = decodeURIComponent(m[1]);
-        if (decoded.startsWith("http")) urls.add(decoded);
+        const u = decodeURIComponent(m[1]);
+        if (u.startsWith("http")) rawSet.add(u);
       } catch (e) {}
     }
-    const directMatches = html.matchAll(/href=["'](https?:\/\/[^"'>\s]+)["']/gi);
-    for (const m of directMatches) {
-      urls.add(m[1]);
+    for (const m of serpHtml.matchAll(/href=["'](https?:\/\/[^"'>\s]+)["']/gi)) {
+      rawSet.add(m[1]);
     }
 
-    const cleanOrigins = [];
-    urls.forEach(raw => {
+    const out = [];
+    rawSet.forEach(link => {
       try {
-        const u = new URL(raw);
-        const host = u.hostname.toLowerCase();
-        if (BLOCKED_DOMAINS.some(b => host.includes(b))) return;
+        const parsed = new URL(link);
+        const host = parsed.hostname.toLowerCase();
+        if (SKIP_HOSTS.some(s => host.includes(s))) return;
         if (state.rememberedDomains.has(host)) return;
-        cleanOrigins.push({ host, origin: u.origin });
+        out.push({ host, origin: parsed.origin });
       } catch (e) {}
     });
-    return cleanOrigins;
+    return out;
   }
 
-  function inspectCompanyHtml(html, originUrl, host, city, marketCfg) {
-    // Strip scripts and styles for clean text extraction
-    const textOnly = html
+  function analyzeBusinessPage(html, origin, host, city, cfg) {
+    const cleanText = html
       .replace(/<script[\s\S]*?<\/script>/gi, " ")
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ");
 
-    // 1. Extract Title / Company Name
     const titleMatch = html.match(/<title[^>]*>([^<]{2,110})<\/title>/i);
-    let rawName = titleMatch ? titleMatch[1].split(/[|\-–—•:]/)[0].trim() : host.replace(/^www\./, "");
-    if (rawName.length < 3 || rawName.length > 55) rawName = host.replace(/^www\./, "");
+    let titleName = titleMatch ? titleMatch[1].split(/[|\-–—•:]/)[0].trim() : host.replace(/^www\./, "");
+    if (titleName.length < 3 || titleName.length > 55) titleName = host.replace(/^www\./, "");
 
-    // 2. Extract Official VAT / Tax ID / Company Registration
-    let vatFound = "";
-    const vatMatch = textOnly.match(marketCfg.vatRegex);
-    if (vatMatch) {
-      vatFound = marketCfg.vatFormat(vatMatch);
-    }
+    let vat = "";
+    const vm = cleanText.match(cfg.vatRegex);
+    if (vm) vat = cfg.vatFormat(vm);
 
-    // 3. Extract Legal Entity Type (SRL, SPA, GmbH, SAS, SARL, Ltd, LLC, Inc...)
-    let entityFound = "";
-    const entMatch = textOnly.match(marketCfg.entityRegex);
-    if (entMatch) {
-      entityFound = entMatch[1].toUpperCase().replace(/\./g, "");
-    }
+    let entity = "";
+    const em = cleanText.match(cfg.entityRegex);
+    if (em) entity = em[1].toUpperCase().replace(/\./g, "");
 
-    // 4. Extract B2B Email
-    let emailFound = "";
-    const mailMatches = html.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,8}/g) || [];
-    const validMails = mailMatches.filter(em => {
-      const low = em.toLowerCase();
-      return !low.endsWith(".png") && !low.endsWith(".jpg") && !low.endsWith(".webp") &&
-             !low.endsWith(".svg") && !low.includes("sentry") && !low.includes("wixpress") && !low.includes("example.");
+    let email = "";
+    const emails = (html.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,8}/g) || []).filter(addr => {
+      const l = addr.toLowerCase();
+      return !/\.(png|jpg|jpeg|webp|svg|gif|css|js)$/.test(l) && !l.includes("sentry") && !l.includes("example.");
     });
-    if (validMails.length > 0) emailFound = validMails[0].toLowerCase();
+    if (emails.length > 0) email = emails[0].toLowerCase();
 
-    // 5. Extract Phone / WhatsApp
-    let phoneFound = "";
-    const waLink = html.match(/(?:wa\.me\/|api\.whatsapp\.com\/send\?phone=)(\+?\d{8,15})/i);
-    const telLink = html.match(/href=["']tel:([+\d\s().\-]{8,20})["']/i);
-    if (waLink) {
-      phoneFound = "+" + waLink[1].replace(/^\+/, "");
-    } else if (telLink) {
-      phoneFound = telLink[1].replace(/\s+/g, " ").trim();
-    }
+    let phone = "";
+    const wa = html.match(/(?:wa\.me\/|whatsapp\.com\/send\?phone=)(\+?\d{8,15})/i);
+    const tel = html.match(/href=["']tel:([+\d\s().\-]{8,20})["']/i);
+    if (wa) phone = "+" + wa[1].replace(/^\+/, "");
+    else if (tel) phone = tel[1].replace(/\s+/g, " ").trim();
 
-    // 6. Match Eko-Okna Relevant Product Categories
-    const matchedProducts = [];
-    marketCfg.productTags.forEach(pt => {
-      if (pt.rx.test(textOnly)) matchedProducts.push(pt.tag);
-    });
+    const tags = [];
+    cfg.productTags.forEach(pt => { if (pt.rx.test(cleanText)) tags.push(pt.tag); });
 
     return {
-      name: rawName,
-      url: originUrl,
+      name: titleName,
+      url: origin,
       domain: host,
-      market: marketCfg.code,
-      city: city,
-      vat: vatFound,
-      entity: entityFound,
-      email: emailFound,
-      phone: phoneFound,
-      products: matchedProducts.length > 0 ? matchedProducts.join(", ") : "Windows & Doors B2B"
+      market: cfg.code,
+      city,
+      vat,
+      entity,
+      email,
+      phone,
+      products: tags.length > 0 ? tags.join(", ") : "Windows & Doors B2B"
     };
   }
 
+  function checkQuotaReached() {
+    if (IS_OWNER || state.isUnlocked) return false;
+    return getDailyCount() >= PAYMENT_CONFIG.DAILY_LIMIT;
+  }
+
   // ---- MAIN HUNTING LOOP ----
-  async function startHuntingLoop() {
+  async function startHunting() {
     if (state.isRunning) return;
+
+    if (checkQuotaReached()) {
+      showToast(t("toastLimitReached"));
+      switchTab("tabLicense");
+      return;
+    }
+
     state.isRunning = true;
     scanStartTime = Date.now();
     state.sitesReadSession = 0;
     applyTranslations();
 
-    const marketCfg = window.MARKETS_DB[state.market] || window.MARKETS_DB.IT;
-    let waveIndex = 0;
-    let cityCursor = Math.floor(Math.random() * marketCfg.cities.length);
+    const cfg = window.MARKETS_DB[state.market] || window.MARKETS_DB.IT;
+    let waveIdx = 0;
+    let cityIdx = Math.floor(Math.random() * cfg.cities.length);
 
     while (state.isRunning) {
-      // Pick batch of 3 cities from the selected territory
-      const batchCities = [];
-      for (let i = 0; i < 3; i++) {
-        batchCities.push(marketCfg.cities[(cityCursor + i) % marketCfg.cities.length]);
-      }
-      cityCursor = (cityCursor + 3) % marketCfg.cities.length;
-      const waveQuery = marketCfg.waves[waveIndex % marketCfg.waves.length];
-      waveIndex++;
+      const batch = [
+        cfg.cities[cityIdx % cfg.cities.length],
+        cfg.cities[(cityIdx + 1) % cfg.cities.length],
+        cfg.cities[(cityIdx + 2) % cfg.cities.length]
+      ];
+      cityIdx = (cityIdx + 3) % cfg.cities.length;
+      const wave = cfg.waves[waveIdx % cfg.waves.length];
+      waveIdx++;
 
-      state.currentBatchCities = batchCities.join(", ");
-      state.currentTargetDesc = `[Wave ${waveIndex}] ${waveQuery} -> ${state.currentBatchCities}`;
+      state.currentBatchCities = batch.join(", ");
+      state.currentTargetDesc = `[Wave ${waveIdx}] ${wave} -> ${state.currentBatchCities}`;
       updateStatsUI();
 
-      for (const city of batchCities) {
+      for (const city of batch) {
         if (!state.isRunning) break;
-
-        const searchQuery = `${waveQuery} ${city}`;
-        const serpUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(searchQuery)}`;
 
         let candidates = [];
         try {
-          const serpHtml = await smartFetchHtml(serpUrl, 10000);
-          candidates = extractCandidateUrlsFromSerp(serpHtml);
-        } catch (err) {
-          // Rotate route automatically if search endpoint throttles
-          rotateAntiBanRoute(false);
+          const q = encodeURIComponent(`${wave} ${city}`);
+          const serp = await fetchPageHtml(`https://html.duckduckgo.com/html/?q=${q}`, 10000);
+          candidates = parseCandidateDomains(serp);
+        } catch (e) {
+          rotateRoute(false);
         }
 
-        // Inspect top discovered company domains for this city
         for (const cand of candidates.slice(0, 5)) {
           if (!state.isRunning) break;
+          if (checkQuotaReached()) {
+            state.isRunning = false;
+            applyTranslations();
+            showToast(t("toastLimitReached"));
+            switchTab("tabLicense");
+            return;
+          }
           if (state.rememberedDomains.has(cand.host)) continue;
 
           state.rememberedDomains.add(cand.host);
           state.sitesReadSession += 1;
-          const elapsedMin = Math.max(0.25, (Date.now() - scanStartTime) / 60000);
-          state.sitesPerMin = Math.min(22, Math.max(4, Math.round(state.sitesReadSession / elapsedMin)));
+          const mins = Math.max(0.25, (Date.now() - scanStartTime) / 60000);
+          state.sitesPerMin = Math.min(22, Math.max(4, Math.round(state.sitesReadSession / mins)));
           updateStatsUI();
 
           try {
-            let fullHtml = await smartFetchHtml(cand.origin, 8500);
-            let lead = inspectCompanyHtml(fullHtml, cand.origin, cand.host, city, marketCfg);
+            const homeHtml = await fetchPageHtml(cand.origin, 8500);
+            let lead = analyzeBusinessPage(homeHtml, cand.origin, cand.host, city, cfg);
 
-            // If homepage lacks VAT/Impressum/Mentions Légales, check 1 legal/contact subpage
-            if ((!lead.vat || !lead.email) && marketCfg.contactPaths.length > 0) {
-              for (const subPath of marketCfg.contactPaths.slice(0, 2)) {
+            if ((!lead.vat || !lead.email) && cfg.contactPaths.length > 0) {
+              for (const sub of cfg.contactPaths.slice(0, 2)) {
                 if (!state.isRunning) break;
                 try {
-                  const subHtml = await smartFetchHtml(cand.origin + subPath, 6500);
-                  const subLead = inspectCompanyHtml(fullHtml + " " + subHtml, cand.origin, cand.host, city, marketCfg);
-                  lead = subLead;
+                  const subHtml = await fetchPageHtml(cand.origin + sub, 6500);
+                  lead = analyzeBusinessPage(homeHtml + " " + subHtml, cand.origin, cand.host, city, cfg);
                   if (lead.vat && lead.email) break;
                 } catch (e) {}
               }
             }
 
-            // Qualification check: Registered company (VAT/Tax ID or Legal Entity) + Contact channel
-            const isRegisteredCompany = Boolean(lead.vat || lead.entity);
+            const hasRegistry = Boolean(lead.vat || lead.entity);
             const hasContact = Boolean(lead.email || lead.phone);
-            const passesFilter = state.strictVerified ? (isRegisteredCompany && hasContact) : hasContact;
+            const accepted = state.strictVerified ? (hasRegistry && hasContact) : hasContact;
 
-            if (passesFilter) {
-              const alreadySaved = state.archiveLeads.some(a => a.domain === lead.domain);
-              if (!alreadySaved) {
-                state.sessionLeads.push(lead);
-                state.archiveLeads.push(lead);
-                saveStorage();
-                renderLeadsList();
-                updateStatsUI();
+            if (accepted && !state.archiveLeads.some(a => a.domain === lead.domain)) {
+              state.sessionLeads.push(lead);
+              state.archiveLeads.push(lead);
+              if (!IS_OWNER && !state.isUnlocked) {
+                incrementDailyCount();
+              }
+              saveStorage();
+              renderLeadsList();
+              updateLicenseAndQuotaUI();
+              updateStatsUI();
+
+              if (checkQuotaReached()) {
+                state.isRunning = false;
+                applyTranslations();
+                showToast(t("toastLimitReached"));
+                switchTab("tabLicense");
+                return;
               }
             }
-          } catch (siteErr) {
-            // Skip unreachable site cleanly
-          }
+          } catch (e) {}
 
-          // Calibrated Anti-Ban Delay between sites
-          await sleep(getPacingDelayMs());
+          await new Promise(r => setTimeout(r, getDelayMs()));
         }
-
-        // Brief pause between cities
-        await sleep(1400);
+        await new Promise(r => setTimeout(r, 1200));
       }
     }
   }
 
-  // ---- DOCX GENERATION & NATIVE EXPORT ----
-  async function stopAndExportDocx(useFullArchive = false) {
+  // ---- DOCX EXPORT ----
+  async function exportDocxReport(fullArchive = false) {
     state.isRunning = false;
     applyTranslations();
 
-    const leadsToExport = useFullArchive
+    const list = fullArchive
       ? state.archiveLeads
       : (state.sessionLeads.length > 0 ? state.sessionLeads : state.archiveLeads);
 
-    if (!leadsToExport || leadsToExport.length === 0) {
+    if (!list || list.length === 0) {
       showToast(t("toastNoLeads"));
       return;
     }
 
-    const marketTag = useFullArchive ? "FULL_ARCHIVE" : state.market;
+    const tag = fullArchive ? "ARCHIVE" : state.market;
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-    const fileName = `EkoHunter_${marketTag}_${leadsToExport.length}_B2B_${stamp}.docx`;
-    const reportTitle = `EkoHunter Global B2B Report — ${marketTag}`;
+    const fileName = `EkoHunter_${tag}_${list.length}_B2B_${stamp}.docx`;
+    const title = `EkoHunter Global B2B Report — ${tag}`;
+    const pkg = window.DocxBuilder.buildLeadsDocxBase64(list, title);
 
-    const docxPkg = window.DocxBuilder.buildLeadsDocxBase64(leadsToExport, reportTitle);
-
-    // 1. Native Android Capacitor Filesystem + Native Share Dialog
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
       try {
-        const Filesystem = window.Capacitor.Plugins.Filesystem;
-        const Share = window.Capacitor.Plugins.Share;
-        const writeRes = await Filesystem.writeFile({
+        const written = await window.Capacitor.Plugins.Filesystem.writeFile({
           path: fileName,
-          data: docxPkg.base64,
+          data: pkg.base64,
           directory: "CACHE"
         });
         showToast(t("toastDocxReady"));
-        if (Share) {
-          await Share.share({
+        if (window.Capacitor.Plugins.Share) {
+          await window.Capacitor.Plugins.Share.share({
             title: fileName,
-            text: reportTitle,
-            url: writeRes.uri,
-            dialogTitle: "Save or Share DOCX Report"
+            text: title,
+            url: written.uri
           });
         }
         return;
-      } catch (nativeErr) {
-        console.warn("Native share fallback to blob download:", nativeErr);
-      }
+      } catch (e) {}
     }
 
-    // 2. Web / Fallback Direct Download
-    const blob = new Blob([docxPkg.bytes], {
+    const blob = new Blob([pkg.bytes], {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     });
     const url = URL.createObjectURL(blob);
@@ -489,128 +555,12 @@
     a.download = fileName;
     document.body.appendChild(a);
     a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 800);
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 800);
     showToast(t("toastDocxReady"));
   }
 
-  // ---- ADMOB BOTTOM BANNER & GOOGLE PLAY IN-APP BILLING (REMOVE ADS) ----
-  async function initAdMobBanner() {
-    if (state.isProNoAds) {
-      hideBannerAds();
-      return;
-    }
-
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob) {
-      try {
-        const AdMob = window.Capacitor.Plugins.AdMob;
-        await AdMob.initialize({ initializeForTesting: CONFIG.IS_TESTING_ADS });
-        await AdMob.showBanner({
-          adId: CONFIG.ADMOB_BANNER_ID,
-          adSize: "ADAPTIVE_BANNER",
-          position: "BOTTOM_CENTER",
-          margin: 0,
-          isTesting: CONFIG.IS_TESTING_ADS
-        });
-        // Hide HTML placeholder when real native AdMob banner overlays bottom 52px
-        const htmlSlot = document.getElementById("adBannerPlaceholder");
-        if (htmlSlot) htmlSlot.style.opacity = "0.15";
-      } catch (e) {
-        console.warn("AdMob init fallback (browser preview):", e);
-      }
-    }
-  }
-
-  async function hideBannerAds() {
-    document.body.classList.add("pro-unlocked");
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob) {
-      try {
-        await window.Capacitor.Plugins.AdMob.hideBanner();
-        await window.Capacitor.Plugins.AdMob.removeBanner();
-      } catch (e) {}
-    }
-  }
-
-  function activateProNoAds() {
-    state.isProNoAds = true;
-    localStorage.setItem("eko_pro_noads", "true");
-    hideBannerAds();
-    updateProUI();
-    showToast(t("toastProActivated"));
-  }
-
-  function updateProUI() {
-    const buyBtn = document.getElementById("btnBuyNoAds");
-    const badge = document.getElementById("proStatusBadge");
-    if (state.isProNoAds) {
-      document.body.classList.add("pro-unlocked");
-      buyBtn.style.display = "none";
-      badge.style.display = "inline-block";
-      badge.textContent = t("proActiveBadge");
-    } else {
-      document.body.classList.remove("pro-unlocked");
-      buyBtn.style.display = "block";
-      badge.style.display = "none";
-    }
-  }
-
-  function initPlayBilling() {
-    // Official Cordova/Capacitor Google Play Billing v6+ (CdvPurchase)
-    if (!window.CdvPurchase || !window.CdvPurchase.store) return;
-    try {
-      const { store, ProductType, Platform } = window.CdvPurchase;
-      store.register([{
-        id: CONFIG.PLAY_BILLING_NO_ADS_ID,
-        type: ProductType.NON_CONSUMABLE,
-        platform: Platform.GOOGLE_PLAY
-      }]);
-
-      store.when()
-        .approved(transaction => transaction.verify())
-        .verified(receipt => {
-          activateProNoAds();
-          receipt.finish();
-        })
-        .owned(() => {
-          activateProNoAds();
-        });
-
-      store.initialize([Platform.GOOGLE_PLAY]);
-    } catch (err) {
-      console.warn("Billing initialization warning:", err);
-    }
-  }
-
-  async function purchaseRemoveAds() {
-    if (window.CdvPurchase && window.CdvPurchase.store) {
-      const product = window.CdvPurchase.store.get(CONFIG.PLAY_BILLING_NO_ADS_ID);
-      const offer = product && product.getOffer();
-      if (offer) {
-        await offer.order();
-        return;
-      }
-    }
-    // Browser / Debug APK simulation preview if Google Play Store billing isn't attached yet
-    if (!window.Capacitor) {
-      activateProNoAds();
-    } else {
-      showToast("Connect App on Google Play Internal Testing to complete live Play Billing.");
-    }
-  }
-
-  async function restorePurchases() {
-    if (window.CdvPurchase && window.CdvPurchase.store) {
-      await window.CdvPurchase.store.restorePurchases();
-    } else if (localStorage.getItem("eko_pro_noads") === "true") {
-      activateProNoAds();
-    }
-  }
-
-  // ---- INITIALIZATION & EVENT LISTENERS ----
+  // ---- EVENTS & PAYMENT / KEYGEN ACTIONS ----
   window.addEventListener("DOMContentLoaded", () => {
-    // Sync form controls with saved preferences
     const marketSelect = document.getElementById("marketSelect");
     const langSelect = document.getElementById("langSelect");
     const speedSelect = document.getElementById("speedSelect");
@@ -621,44 +571,92 @@
     speedSelect.value = state.speedMode;
     strictCheck.checked = state.strictVerified;
 
-    marketSelect.addEventListener("change", (e) => {
+    marketSelect.addEventListener("change", e => {
       state.market = e.target.value;
       localStorage.setItem("eko_market", state.market);
     });
-
-    strictCheck.addEventListener("change", (e) => {
+    strictCheck.addEventListener("change", e => {
       state.strictVerified = e.target.checked;
       localStorage.setItem("eko_strict", String(state.strictVerified));
     });
-
-    langSelect.addEventListener("change", (e) => {
+    langSelect.addEventListener("change", e => {
       state.lang = e.target.value;
       localStorage.setItem("eko_lang", state.lang);
       applyTranslations();
     });
-
-    speedSelect.addEventListener("change", (e) => {
+    speedSelect.addEventListener("change", e => {
       state.speedMode = e.target.value;
       localStorage.setItem("eko_speed", state.speedMode);
     });
 
-    // Main Buttons
-    document.getElementById("btnStartHunt").addEventListener("click", startHuntingLoop);
-    document.getElementById("btnStopDocx").addEventListener("click", () => stopAndExportDocx(false));
-    document.getElementById("btnRotateIp").addEventListener("click", () => rotateAntiBanRoute(true));
-    document.getElementById("btnExportArchive").addEventListener("click", () => stopAndExportDocx(true));
+    document.getElementById("btnStartHunt").addEventListener("click", startHunting);
+    document.getElementById("btnStopDocx").addEventListener("click", () => exportDocxReport(false));
+    document.getElementById("btnRotateIp").addEventListener("click", () => rotateRoute(true));
+    document.getElementById("btnExportArchive").addEventListener("click", () => exportDocxReport(true));
+    document.getElementById("btnJumpUnlock").addEventListener("click", () => switchTab("tabLicense"));
 
-    // Store Buttons
-    document.getElementById("btnBuyNoAds").addEventListener("click", purchaseRemoveAds);
-    document.getElementById("btnRestorePurchase").addEventListener("click", restorePurchases);
-    document.getElementById("adBannerPlaceholder").addEventListener("click", () => switchTab("tabStore"));
+    // Client Payment & Unlock Request Handlers
+    document.getElementById("btnCopyDeviceId").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(state.deviceId); } catch (e) {}
+      showToast("ID: " + state.deviceId);
+    });
 
-    // Cache Management Buttons
+    document.getElementById("btnOpenPayLink").addEventListener("click", () => {
+      window.open(PAYMENT_CONFIG.PAYMENT_URL, "_blank");
+    });
+
+    document.getElementById("btnSendWhatsapp").addEventListener("click", () => {
+      const msg = encodeURIComponent(
+        `Hello, I completed the payment (${PAYMENT_CONFIG.PRICE_LABEL}) to unlock EkoHunter Global Unlimited. My Device ID is: ${state.deviceId}`
+      );
+      window.open(`https://wa.me/${PAYMENT_CONFIG.WHATSAPP_NUMBER}?text=${msg}`, "_blank");
+    });
+
+    document.getElementById("btnSendEmail").addEventListener("click", () => {
+      const subj = encodeURIComponent(`EkoHunter Pro Unlock Request - ${state.deviceId}`);
+      const body = encodeURIComponent(
+        `Hello,\n\nI completed the payment (${PAYMENT_CONFIG.PRICE_LABEL}) to unlock EkoHunter Global Unlimited.\nMy Personal Device ID is: ${state.deviceId}\n\nPlease send me my personal Unlock Code.`
+      );
+      window.location.href = `mailto:${PAYMENT_CONFIG.OWNER_EMAIL}?subject=${subj}&body=${body}`;
+    });
+
+    document.getElementById("btnVerifyCode").addEventListener("click", () => {
+      const entered = document.getElementById("inputUnlockCode").value.trim().toUpperCase();
+      const expected = computeUnlockCode(state.deviceId);
+      if (entered && entered === expected) {
+        state.isUnlocked = true;
+        localStorage.setItem("eko_license_unlocked", "true");
+        updateLicenseAndQuotaUI();
+        showToast(t("toastUnlocked"));
+      } else {
+        showToast(t("toastInvalidCode"));
+      }
+    });
+
+    // Owner Admin Keygen Handlers
+    document.getElementById("btnGenerateKey").addEventListener("click", () => {
+      const clientDevId = document.getElementById("inputClientDeviceId").value.trim();
+      const code = computeUnlockCode(clientDevId);
+      if (!code) {
+        showToast("Inserisci un ID Dispositivo valido (es. EKO-XXXX-XXXX)");
+        return;
+      }
+      document.getElementById("valGeneratedKey").textContent = code;
+      document.getElementById("generatedKeyBox").style.display = "block";
+    });
+
+    document.getElementById("btnCopyGeneratedKey").addEventListener("click", async () => {
+      const code = document.getElementById("valGeneratedKey").textContent;
+      try { await navigator.clipboard.writeText(code); } catch (e) {}
+      showToast("Copiato: " + code);
+    });
+
+    // Cache & Reset
     document.getElementById("btnClearCache").addEventListener("click", () => {
       state.rememberedDomains.clear();
       saveStorage();
       updateStatsUI();
-      showToast("URL Cache Cleared!");
+      showToast("Cache Cleared!");
     });
     document.getElementById("btnClearLeads").addEventListener("click", () => {
       state.sessionLeads = [];
@@ -669,23 +667,12 @@
       showToast("Archive Reset!");
     });
 
-    // Bottom Navigation Tabs
     document.querySelectorAll(".nav-btn").forEach(btn => {
       btn.addEventListener("click", () => switchTab(btn.getAttribute("data-target")));
     });
 
-    function switchTab(tabId) {
-      document.querySelectorAll(".tab-view").forEach(v => v.classList.remove("active"));
-      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-      document.getElementById(tabId).classList.add("active");
-      const activeBtn = document.querySelector(`.nav-btn[data-target="${tabId}"]`);
-      if (activeBtn) activeBtn.classList.add("active");
-    }
-
     applyTranslations();
     renderLeadsList();
     refreshExitIp();
-    initAdMobBanner();
-    initPlayBilling();
   });
 })();
