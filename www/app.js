@@ -1,64 +1,17 @@
 (function() {
-  // =========================================================================
-  // CONFIGURAZIONE INCASSO & SBLOCCO CLIENTI (NON INSERIRE NUMERI DI CARTA!)
-  // =========================================================================
-  const PAYMENT_CONFIG = {
-    // Link dove il cliente clicca e ti paga (es. PayPal.Me, Revolut.Me o Stripe Payment Link):
-    PAYMENT_URL: "https://paypal.me/TuoLinkPagamento",
-    // Prezzo mostrato sul pulsante di pagamento nell'app dei clienti:
-    PRICE_LABEL: "49 €",
-    // Opzionale: se vuoi mostrare anche l'IBAN per bonifico (lascia "" per nasconderlo):
-    IBAN_DISPLAY: "",
-    // Il tuo numero WhatsApp con prefisso internazionale senza il '+' (es. "393331234567"):
-    WHATSAPP_NUMBER: "393330000000",
-    // La tua email per ricevere le richieste di sblocco:
-    OWNER_EMAIL: "tuamail@esempio.com",
-    // Limite giornaliero gratuito nella versione Clienti:
+  const OWNER_PAYMENT_DETAILS = {
+    PRICE_EUR: "4,99 €",
     DAILY_LIMIT: 100,
-    // Chiave segreta che collega il tuo Generatore Master ai codici dei clienti:
-    MASTER_SECRET: "EKOHUNTER-PRO-2026-KEY"
+    HOLDER_NAME: "Grodzicki Cezary Mateusz",
+    IBAN_CLEAN: "IT85X0538766480000002473819",
+    BLIK_PHONE_CLEAN: "731555289",
+    WHATSAPP_FULL: "48731555289"
   };
-
-  const EDITION = window.EKO_EDITION || "CLIENT"; // "OWNER" oppure "CLIENT"
-  const IS_OWNER = EDITION === "OWNER";
 
   const RELAY_ROUTES = [
     { name: "Native Direct", wrap: (u) => u },
     { name: "Relay Mirror", wrap: (u) => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u) }
   ];
-
-  // ---- DEVICE ID & DETERMINISTIC LICENSE KEY ENGINE ----
-  function getOrCreateDeviceId() {
-    let saved = localStorage.getItem("eko_device_id");
-    if (!saved) {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      let p1 = "", p2 = "";
-      for (let i = 0; i < 4; i++) {
-        p1 += chars[Math.floor(Math.random() * chars.length)];
-        p2 += chars[Math.floor(Math.random() * chars.length)];
-      }
-      saved = `EKO-${p1}-${p2}`;
-      localStorage.setItem("eko_device_id", saved);
-    }
-    return saved;
-  }
-
-  function computeUnlockCode(deviceIdInput) {
-    const cleanId = String(deviceIdInput || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (cleanId.length < 6) return "";
-    const payload = `${cleanId}::${PAYMENT_CONFIG.MASTER_SECRET}::UNLIMITED`;
-    let h1 = 0x811c9dc5;
-    let h2 = 0x00001505;
-    for (let i = 0; i < payload.length; i++) {
-      const c = payload.charCodeAt(i);
-      h1 ^= c;
-      h1 = Math.imul(h1, 0x01000193) >>> 0;
-      h2 = (Math.imul(h2, 33) ^ c) >>> 0;
-    }
-    const part1 = h1.toString(16).toUpperCase().padStart(8, "0").slice(0, 4);
-    const part2 = h2.toString(16).toUpperCase().padStart(8, "0").slice(-4);
-    return `PRO-${part1}-${part2}`;
-  }
 
   function getTodayStamp() {
     return new Date().toISOString().slice(0, 10);
@@ -66,25 +19,21 @@
 
   function getDailyCount() {
     const raw = JSON.parse(localStorage.getItem("eko_daily_tracker") || "{}");
-    const today = getTodayStamp();
-    return raw.date === today ? (raw.count || 0) : 0;
+    return raw.date === getTodayStamp() ? (raw.count || 0) : 0;
   }
 
   function incrementDailyCount() {
-    const today = getTodayStamp();
     const next = getDailyCount() + 1;
-    localStorage.setItem("eko_daily_tracker", JSON.stringify({ date: today, count: next }));
+    localStorage.setItem("eko_daily_tracker", JSON.stringify({ date: getTodayStamp(), count: next }));
     return next;
   }
 
-  // ---- APPLICATION STATE ----
   const state = {
-    deviceId: getOrCreateDeviceId(),
-    isUnlocked: IS_OWNER || localStorage.getItem("eko_license_unlocked") === "true",
     lang: localStorage.getItem("eko_lang") || "en",
     market: localStorage.getItem("eko_market") || "IT",
     speedMode: localStorage.getItem("eko_speed") || "safe",
     strictVerified: localStorage.getItem("eko_strict") !== "false",
+    payerName: localStorage.getItem("eko_payer_name") || "",
     isRunning: false,
     routeIdx: 0,
     ipRotations: 0,
@@ -113,6 +62,26 @@
     window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 3400);
   }
 
+  async function copyTextSafe(value) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        throw new Error("Fallback copy");
+      }
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (err) {}
+      document.body.removeChild(ta);
+    }
+    showToast(t("toastCopied") + value);
+  }
+
   function saveStorage() {
     localStorage.setItem("eko_archive_leads", JSON.stringify(state.archiveLeads));
     localStorage.setItem("eko_remembered_domains", JSON.stringify(Array.from(state.rememberedDomains)));
@@ -126,49 +95,13 @@
     if (btn) btn.classList.add("active");
   }
 
-  // ---- UI RENDERING ----
-  function updateLicenseAndQuotaUI() {
-    const quotaCard = document.getElementById("quotaCard");
-    const clientPanel = document.getElementById("clientUnlockPanel");
-    const ownerPanel = document.getElementById("ownerKeygenPanel");
-    const navLabel = document.getElementById("navLicenseLabel");
-    const titleEl = document.getElementById("appTitleText");
-
-    if (IS_OWNER) {
-      titleEl.textContent = "EkoHunter Master";
-      quotaCard.style.display = "none";
-      clientPanel.style.display = "none";
-      ownerPanel.style.display = "block";
-      navLabel.textContent = "Keygen";
-      return;
-    }
-
-    ownerPanel.style.display = "none";
-    clientPanel.style.display = "block";
-    document.getElementById("valMyDeviceId").textContent = state.deviceId;
-    document.getElementById("btnOpenPayLink").textContent =
-      t("btnPayLabel").replace("{price}", PAYMENT_CONFIG.PRICE_LABEL);
-
-    if (PAYMENT_CONFIG.IBAN_DISPLAY) {
-      document.getElementById("ibanBox").style.display = "block";
-      document.getElementById("valIbanText").textContent = PAYMENT_CONFIG.IBAN_DISPLAY;
-    }
-
-    if (state.isUnlocked) {
-      quotaCard.style.display = "none";
-      document.getElementById("proUnlockedBanner").style.display = "block";
-      document.getElementById("clientLockSteps").style.display = "none";
-    } else {
-      quotaCard.style.display = "block";
-      document.getElementById("proUnlockedBanner").style.display = "none";
-      document.getElementById("clientLockSteps").style.display = "block";
-      const used = getDailyCount();
-      const max = PAYMENT_CONFIG.DAILY_LIMIT;
-      document.getElementById("valDailyCount").textContent = used;
-      document.getElementById("valDailyMax").textContent = max;
-      const pct = Math.min(100, Math.round((used / max) * 100));
-      document.getElementById("quotaFillBar").style.width = pct + "%";
-    }
+  function updateQuotaUI() {
+    const used = getDailyCount();
+    const max = OWNER_PAYMENT_DETAILS.DAILY_LIMIT;
+    document.getElementById("valDailyCount").textContent = used;
+    document.getElementById("valDailyMax").textContent = max;
+    const pct = Math.min(100, Math.round((used / max) * 100));
+    document.getElementById("quotaFillBar").style.width = pct + "%";
   }
 
   function applyTranslations() {
@@ -199,7 +132,7 @@
       guideList.appendChild(li);
     });
 
-    updateLicenseAndQuotaUI();
+    updateQuotaUI();
     updateStatsUI();
   }
 
@@ -393,18 +326,17 @@
     };
   }
 
-  function checkQuotaReached() {
-    if (IS_OWNER || state.isUnlocked) return false;
-    return getDailyCount() >= PAYMENT_CONFIG.DAILY_LIMIT;
+  function isLimitReached() {
+    return getDailyCount() >= OWNER_PAYMENT_DETAILS.DAILY_LIMIT;
   }
 
   // ---- MAIN HUNTING LOOP ----
   async function startHunting() {
     if (state.isRunning) return;
 
-    if (checkQuotaReached()) {
+    if (isLimitReached()) {
       showToast(t("toastLimitReached"));
-      switchTab("tabLicense");
+      switchTab("tabUnlock");
       return;
     }
 
@@ -445,11 +377,11 @@
 
         for (const cand of candidates.slice(0, 5)) {
           if (!state.isRunning) break;
-          if (checkQuotaReached()) {
+          if (isLimitReached()) {
             state.isRunning = false;
             applyTranslations();
             showToast(t("toastLimitReached"));
-            switchTab("tabLicense");
+            switchTab("tabUnlock");
             return;
           }
           if (state.rememberedDomains.has(cand.host)) continue;
@@ -482,19 +414,17 @@
             if (accepted && !state.archiveLeads.some(a => a.domain === lead.domain)) {
               state.sessionLeads.push(lead);
               state.archiveLeads.push(lead);
-              if (!IS_OWNER && !state.isUnlocked) {
-                incrementDailyCount();
-              }
+              incrementDailyCount();
               saveStorage();
               renderLeadsList();
-              updateLicenseAndQuotaUI();
+              updateQuotaUI();
               updateStatsUI();
 
-              if (checkQuotaReached()) {
+              if (isLimitReached()) {
                 state.isRunning = false;
                 applyTranslations();
                 showToast(t("toastLimitReached"));
-                switchTab("tabLicense");
+                switchTab("tabUnlock");
                 return;
               }
             }
@@ -559,17 +489,19 @@
     showToast(t("toastDocxReady"));
   }
 
-  // ---- EVENTS & PAYMENT / KEYGEN ACTIONS ----
+  // ---- EVENTS & WHATSAPP UNLOCK HANDLER ----
   window.addEventListener("DOMContentLoaded", () => {
     const marketSelect = document.getElementById("marketSelect");
     const langSelect = document.getElementById("langSelect");
     const speedSelect = document.getElementById("speedSelect");
     const strictCheck = document.getElementById("strictVerifiedCheck");
+    const payerInput = document.getElementById("inputPayerName");
 
     marketSelect.value = state.market;
     langSelect.value = state.lang;
     speedSelect.value = state.speedMode;
     strictCheck.checked = state.strictVerified;
+    payerInput.value = state.payerName;
 
     marketSelect.addEventListener("change", e => {
       state.market = e.target.value;
@@ -588,67 +520,55 @@
       state.speedMode = e.target.value;
       localStorage.setItem("eko_speed", state.speedMode);
     });
+    payerInput.addEventListener("input", e => {
+      state.payerName = e.target.value;
+      localStorage.setItem("eko_payer_name", state.payerName);
+    });
 
     document.getElementById("btnStartHunt").addEventListener("click", startHunting);
     document.getElementById("btnStopDocx").addEventListener("click", () => exportDocxReport(false));
     document.getElementById("btnRotateIp").addEventListener("click", () => rotateRoute(true));
     document.getElementById("btnExportArchive").addEventListener("click", () => exportDocxReport(true));
-    document.getElementById("btnJumpUnlock").addEventListener("click", () => switchTab("tabLicense"));
+    document.getElementById("btnJumpUnlock").addEventListener("click", () => switchTab("tabUnlock"));
 
-    // Client Payment & Unlock Request Handlers
-    document.getElementById("btnCopyDeviceId").addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(state.deviceId); } catch (e) {}
-      showToast("ID: " + state.deviceId);
+    // Pulsanti Copia Dati Pagamento
+    document.getElementById("btnCopyHolder").addEventListener("click", () => {
+      copyTextSafe(OWNER_PAYMENT_DETAILS.HOLDER_NAME);
+    });
+    document.getElementById("btnCopyIban").addEventListener("click", () => {
+      copyTextSafe(OWNER_PAYMENT_DETAILS.IBAN_CLEAN);
+    });
+    document.getElementById("btnCopyBlik").addEventListener("click", () => {
+      copyTextSafe(OWNER_PAYMENT_DETAILS.BLIK_PHONE_CLEAN);
     });
 
-    document.getElementById("btnOpenPayLink").addEventListener("click", () => {
-      window.open(PAYMENT_CONFIG.PAYMENT_URL, "_blank");
-    });
-
-    document.getElementById("btnSendWhatsapp").addEventListener("click", () => {
-      const msg = encodeURIComponent(
-        `Hello, I completed the payment (${PAYMENT_CONFIG.PRICE_LABEL}) to unlock EkoHunter Global Unlimited. My Device ID is: ${state.deviceId}`
-      );
-      window.open(`https://wa.me/${PAYMENT_CONFIG.WHATSAPP_NUMBER}?text=${msg}`, "_blank");
-    });
-
-    document.getElementById("btnSendEmail").addEventListener("click", () => {
-      const subj = encodeURIComponent(`EkoHunter Pro Unlock Request - ${state.deviceId}`);
-      const body = encodeURIComponent(
-        `Hello,\n\nI completed the payment (${PAYMENT_CONFIG.PRICE_LABEL}) to unlock EkoHunter Global Unlimited.\nMy Personal Device ID is: ${state.deviceId}\n\nPlease send me my personal Unlock Code.`
-      );
-      window.location.href = `mailto:${PAYMENT_CONFIG.OWNER_EMAIL}?subject=${subj}&body=${body}`;
-    });
-
-    document.getElementById("btnVerifyCode").addEventListener("click", () => {
-      const entered = document.getElementById("inputUnlockCode").value.trim().toUpperCase();
-      const expected = computeUnlockCode(state.deviceId);
-      if (entered && entered === expected) {
-        state.isUnlocked = true;
-        localStorage.setItem("eko_license_unlocked", "true");
-        updateLicenseAndQuotaUI();
-        showToast(t("toastUnlocked"));
-      } else {
-        showToast(t("toastInvalidCode"));
-      }
-    });
-
-    // Owner Admin Keygen Handlers
-    document.getElementById("btnGenerateKey").addEventListener("click", () => {
-      const clientDevId = document.getElementById("inputClientDeviceId").value.trim();
-      const code = computeUnlockCode(clientDevId);
-      if (!code) {
-        showToast("Inserisci un ID Dispositivo valido (es. EKO-XXXX-XXXX)");
+    // Pulsante WhatsApp +48 731 555 289
+    document.getElementById("btnWhatsappUnlock").addEventListener("click", () => {
+      const sender = payerInput.value.trim();
+      if (!sender) {
+        showToast(t("toastEnterName"));
+        payerInput.focus();
         return;
       }
-      document.getElementById("valGeneratedKey").textContent = code;
-      document.getElementById("generatedKeyBox").style.display = "block";
-    });
+      const method = document.getElementById("selectPayMethod").value;
+      const methodText = method === "BLIK"
+        ? "BLIK (+48 731 555 289)"
+        : "Bonifico IBAN (IT85X0538766480000002473819)";
 
-    document.getElementById("btnCopyGeneratedKey").addEventListener("click", async () => {
-      const code = document.getElementById("valGeneratedKey").textContent;
-      try { await navigator.clipboard.writeText(code); } catch (e) {}
-      showToast("Copiato: " + code);
+      const waMessage =
+        `Ciao Cezary, ho effettuato il pagamento di ${OWNER_PAYMENT_DETAILS.PRICE_EUR} per sbloccare EkoHunter Global Illimitato.\n` +
+        `• Intestato / Pagato da: ${sender}\n` +
+        `• Metodo usato: ${methodText}\n` +
+        `Ti allego qui la ricevuta per ricevere la versione APK sbloccata.`;
+
+      const waUrl = `https://wa.me/${OWNER_PAYMENT_DETAILS.WHATSAPP_FULL}?text=${encodeURIComponent(waMessage)}`;
+      const link = document.createElement("a");
+      link.href = waUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     });
 
     // Cache & Reset
