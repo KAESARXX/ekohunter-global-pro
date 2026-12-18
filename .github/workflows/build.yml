@@ -44,6 +44,57 @@ jobs:
           echo "" >> android/gradle.properties
           echo "android.suppressUnsupportedCompileSdk=35,36" >> android/gradle.properties
 
+      - name: Fix Top & Bottom Safe Area Insets (Android 15/16 Edge-to-Edge)
+        run: |
+          MAIN_ACT="android/app/src/main/java/com/ekohunter/globalpro/MainActivity.java"
+          mkdir -p "$(dirname "$MAIN_ACT")"
+          cat << 'EOF' > "$MAIN_ACT"
+          package com.ekohunter.globalpro;
+
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.Window;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  Window window = getWindow();
+                  WindowCompat.setDecorFitsSystemWindows(window, false);
+                  window.setStatusBarColor(Color.parseColor("#070d19"));
+                  window.setNavigationBarColor(Color.parseColor("#050911"));
+                  window.getDecorView().setBackgroundColor(Color.parseColor("#070d19"));
+
+                  WindowInsetsControllerCompat controller =
+                      WindowCompat.getInsetsController(window, window.getDecorView());
+                  if (controller != null) {
+                      controller.setAppearanceLightStatusBars(false);
+                      controller.setAppearanceLightNavigationBars(false);
+                  }
+
+                  View contentView = findViewById(android.R.id.content);
+                  if (contentView != null) {
+                      ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                          Insets bars = windowInsets.getInsets(
+                              WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                          );
+                          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                          return WindowInsetsCompat.CONSUMED;
+                      });
+                      ViewCompat.requestApplyInsets(contentView);
+                  }
+              }
+          }
+          EOF
+
       - name: Inject Required Android Permissions
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
