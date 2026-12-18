@@ -24,21 +24,20 @@
 body {
   background-color: var(--bg-dark);
   color: var(--text-main);
-  padding-bottom: 128px; /* Room for bottom nav + AdMob banner */
+  padding-bottom: 138px;
   overflow-x: hidden;
 }
 
 body.pro-unlocked {
-  padding-bottom: 74px; /* Banner removed! */
+  padding-bottom: 76px;
 }
 
-/* Top Header */
 .app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 16px 12px;
-  background: rgba(7, 13, 25, 0.95);
+  padding: 14px 16px 12px;
+  background: rgba(7, 13, 25, 0.96);
   position: sticky;
   top: 0;
   z-index: 50;
@@ -46,7 +45,7 @@ body.pro-unlocked {
 }
 
 .app-title {
-  font-size: 1.35rem;
+  font-size: 1.32rem;
   font-weight: 800;
   color: #38bdf8;
   letter-spacing: -0.3px;
@@ -84,7 +83,6 @@ body.pro-unlocked {
   display: block;
 }
 
-/* Cards */
 .card {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
@@ -144,7 +142,6 @@ body.pro-unlocked {
   line-height: 1.35;
 }
 
-/* Market Selector */
 .field-label {
   display: block;
   font-size: 0.78rem;
@@ -182,7 +179,6 @@ body.pro-unlocked {
   accent-color: var(--green);
 }
 
-/* Action Buttons */
 .btn-row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -230,7 +226,6 @@ body.pro-unlocked {
   margin-bottom: 14px;
 }
 
-/* 4 KPI Counters Grid */
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -264,7 +259,6 @@ body.pro-unlocked {
   letter-spacing: 0.4px;
 }
 
-/* Leads Feed */
 .leads-header {
   font-size: 1.05rem;
   font-weight: 800;
@@ -314,7 +308,6 @@ body.pro-unlocked {
   margin-right: 5px;
 }
 
-/* Guide & Store */
 .guide-list {
   list-style: none;
 }
@@ -344,10 +337,9 @@ body.pro-unlocked {
   line-height: 1.8;
 }
 
-/* Bottom Navigation */
 .bottom-nav {
   position: fixed;
-  bottom: 52px; /* Sits directly above the 52px AdMob banner */
+  bottom: 62px;
   left: 0;
   right: 0;
   height: 58px;
@@ -366,8 +358,10 @@ body.pro-unlocked .bottom-nav {
   background: none;
   border: none;
   color: #64748b;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  padding: 0 4px;
+  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -380,19 +374,18 @@ body.pro-unlocked .bottom-nav {
   color: #38bdf8;
 }
 
-/* Small Bottom Ad Banner Bar (Hidden when No-Ads Pro is purchased) */
 .ad-banner-slot {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 52px;
+  height: 62px;
   background: #050911;
   border-top: 1px solid #1e293b;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   color: #94a3b8;
   z-index: 95;
   cursor: pointer;
@@ -402,7 +395,6 @@ body.pro-unlocked .ad-banner-slot {
   display: none !important;
 }
 
-/* Toast Notification */
 .toast {
   position: fixed;
   top: 72px;
