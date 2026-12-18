@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EkoHunter Global</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- Top Header -->
+  <header class="app-header">
+    <div class="app-title" data-i18n="appTitle">EkoHunter Global</div>
+    <div id="statusBadge" class="status-pill" data-i18n="statusIdle">IDLE</div>
+  </header>
+
+  <main class="container">
+
+    <!-- TAB 1: HUNTER DASHBOARD -->
+    <section id="tabHunt" class="tab-view active">
+
+      <!-- Anti-Ban Status Card -->
+      <div class="card">
+        <div class="antiban-top">
+          <div>
+            <div class="antiban-title" data-i18n="antiBanTitle">Anti-Ban: APEX v7 SMART GUARD</div>
+            <div class="antiban-sub">
+              <span data-i18n="ipUnlocks">IP Rotations:</span> <strong id="valIpUnlocks">0</strong> |
+              <span data-i18n="activeProxies">Active Routes:</span> <strong id="valActiveProxies">3</strong>
+            </div>
+          </div>
+          <div class="ip-box">
+            <div class="ip-label" data-i18n="exitIp">Exit IP:</div>
+            <div id="valExitIp" class="ip-val">...</div>
+          </div>
+        </div>
+
+        <div class="wave-stats">
+          APEX <strong id="valSpeed">0</strong> <span data-i18n="speedLabel">sites/min</span> |
+          <span id="valBatchCities">Ready</span>
+          (<span data-i18n="sitesRead">Sites scanned:</span> <strong id="valSitesRead">0</strong>)
+        </div>
+        <div class="wave-target">
+          <span data-i18n="targetWave">Target:</span> <span id="valTargetWave">-</span>
+        </div>
+      </div>
+
+      <!-- Country / Market Selector Card -->
+      <div class="card">
+        <label class="field-label" for="marketSelect" data-i18n="selectMarketLabel">Target Market & Legal Registry Filter</label>
+        <select id="marketSelect" class="select-box">
+          <option value="IT" data-i18n="marketIT">Italy (All Regions + Sicily & Sardinia) — P.IVA / SRL / SPA</option>
+          <option value="DE" data-i18n="marketDE">Germany (All 16 States) — USt-IdNr / HRB / GmbH</option>
+          <option value="FR_CLUSTER" data-i18n="marketFR_CLUSTER">France + Belgium + Switzerland — SIRET / TVA / CHE</option>
+          <option value="GB" data-i18n="marketGB">United Kingdom — VAT / Ltd</option>
+          <option value="US" data-i18n="marketUS">United States (All 50 States) — EIN / LLC / Inc / Corp</option>
+        </select>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="strictVerifiedCheck" checked />
+          <span data-i18n="verifiedOnlyToggle">Strict Mode: Save ONLY companies with verified VAT / Tax ID / Legal Entity</span>
+        </label>
+      </div>
+
+      <!-- Main Control Buttons -->
+      <div class="btn-row-2">
+        <button id="btnStartHunt" class="btn btn-start" data-i18n="btnStart">START HUNTING</button>
+        <button id="btnStopDocx" class="btn btn-stop" data-i18n="btnStopDocx">STOP & CREATE DOCX</button>
+      </div>
+
+      <button id="btnRotateIp" class="btn btn-blue" data-i18n="btnRotateIp">UNLOCK / ROTATE IP ROUTE NOW</button>
+      <button id="btnExportArchive" class="btn btn-purple" data-i18n="btnExportAll">EXPORT FULL ARCHIVE (0 COMPANIES)</button>
+
+      <!-- 4 Counter Cards -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div id="statSession" class="stat-num green">0</div>
+          <div class="stat-label" data-i18n="statSessionLeads">SESSION CLIENTS</div>
+        </div>
+        <div class="stat-card">
+          <div id="statCorporate" class="stat-num amber">0</div>
+          <div class="stat-label" data-i18n="statCorporateLeads">VERIFIED B2B / VAT</div>
+        </div>
+        <div class="stat-card">
+          <div id="statArchive" class="stat-num cyan">0</div>
+          <div class="stat-label" data-i18n="statTotalArchive">TOTAL ARCHIVE</div>
+        </div>
+        <div class="stat-card">
+          <div id="statRemembered" class="stat-num cyan">0</div>
+          <div class="stat-label" data-i18n="statRememberedSites">REMEMBERED SITES</div>
+        </div>
+      </div>
+
+      <!-- Qualified B2B Leads List -->
+      <div class="card">
+        <div class="leads-header" data-i18n="qualifiedHeader">Latest Qualified B2B Clients</div>
+        <div id="leadsContainer"></div>
+      </div>
+
+    </section>
+
+    <!-- TAB 2: IN-APP PURCHASE STORE (REMOVE BOTTOM AD BANNER) -->
+    <section id="tabStore" class="tab-view">
+      <div class="card pro-card">
+        <div style="font-size:2.3rem;margin-bottom:8px;">🛡️</div>
+        <h2 style="font-size:1.25rem;color:#fbbf24;margin-bottom:8px;" data-i18n="storeTitle">Remove Ads — EkoHunter Pro</h2>
+        <p style="font-size:0.88rem;color:#cbd5e1;line-height:1.45;" data-i18n="storeSubtitle">
+          Support development and enjoy a 100% distraction-free full-screen B2B workspace without the bottom advertising banner.
+        </p>
+
+        <div class="pro-features">
+          <div data-i18n="storeFeature1">✓ Permanently remove the bottom banner advertisement</div>
+          <div data-i18n="storeFeature2">✓ Extra vertical screen space for live qualified leads</div>
+          <div data-i18n="storeFeature3">✓ One-time purchase linked to your Google Play account</div>
+        </div>
+
+        <div id="proStatusBadge" class="status-pill running" style="display:none;margin-bottom:14px;">PRO ACTIVE</div>
+
+        <button id="btnBuyNoAds" class="btn btn-start" style="margin-bottom:12px;" data-i18n="btnBuyNoAds">
+          REMOVE ADS FOREVER — €4.99
+        </button>
+
+        <button id="btnRestorePurchase" class="btn" style="background:#1e293b;font-size:0.84rem;" data-i18n="btnRestorePurchase">
+          Restore Previous Purchase
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 3: SETTINGS (MULTILINGUAL) + USER GUIDE -->
+    <section id="tabSettings" class="tab-view">
+      <div class="card">
+        <h2 style="font-size:1.1rem;margin-bottom:14px;color:#38bdf8;" data-i18n="settingsTitle">Settings & Configuration</h2>
+
+        <div style="margin-bottom:14px;">
+          <label class="field-label" for="langSelect" data-i18n="langLabel">Application Language</label>
+          <select id="langSelect" class="select-box">
+            <option value="en">🇬🇧 English (Default)</option>
+            <option value="it">🇮🇹 Italiano</option>
+            <option value="fr">🇫🇷 Français</option>
+            <option value="de">🇩🇪 Deutsch</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <label class="field-label" for="speedSelect" data-i18n="speedSettingLabel">Anti-Ban Pacing Mode</label>
+          <select id="speedSelect" class="select-box">
+            <option value="safe" data-i18n="speedSafe">Balanced Safe (10-14 sites/min — Recommended Anti-Ban)</option>
+            <option value="stealth" data-i18n="speedStealth">Ultra Stealth (5-8 sites/min — Zero Block Risk)</option>
+            <option value="fast" data-i18n="speedFast">Fast Burst (16-20 sites/min — Higher Proxy Rotation)</option>
+          </select>
+        </div>
+
+        <div class="btn-row-2">
+          <button id="btnClearCache" class="btn" style="background:#1e293b;font-size:0.8rem;" data-i18n="clearCacheBtn">Clear Remembered URLs</button>
+          <button id="btnClearLeads" class="btn" style="background:#3f1d2b;font-size:0.8rem;" data-i18n="clearLeadsBtn">Reset Archive</button>
+        </div>
+      </div>
+
+      <!-- Integrated User Guide -->
+      <div class="card">
+        <h3 style="font-size:1.02rem;color:#34d399;margin-bottom:12px;" data-i18n="guideTitle">📖 Official User Guide</h3>
+        <ul id="guideStepsList" class="guide-list"></ul>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Tab Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-target="tabHunt">
+      <span>🎯</span>
+      <span data-i18n="navHunt">Hunter</span>
+    </button>
+    <button class="nav-btn" data-target="tabStore">
+      <span>💎</span>
+      <span data-i18n="navStore">No-Ads Pro</span>
+    </button>
+    <button class="nav-btn" data-target="tabSettings">
+      <span>⚙️</span>
+      <span data-i18n="navSettings">Settings & Guide</span>
+    </button>
+  </nav>
+
+  <!-- Small Bottom Ad Banner Slot -->
+  <div id="adBannerPlaceholder" class="ad-banner-slot">
+    <span data-i18n="adPlaceholderText">Sponsored AdMob Banner • Tap 'No-Ads Pro' to remove</span>
+  </div>
+
+  <!-- Scripts -->
+  <script src="i18n.js"></script>
+  <script src="markets.js"></script>
+  <script src="docx-builder.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
