@@ -1,4 +1,4 @@
-name: Build Dual APKs (Personal Master + Client 100-Limit)
+name: Build EkoHunter APK (100/Day + 4.99 EUR Unlock)
 
 on:
   push:
@@ -30,9 +30,8 @@ jobs:
       - name: Install NPM Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Create Default Edition & Add Android Platform
+      - name: Add & Sync Capacitor Android Platform
         run: |
-          echo 'window.EKO_EDITION = "CLIENT";' > www/edition.js
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -48,7 +47,7 @@ jobs:
           echo "" >> android/gradle.properties
           echo "android.suppressUnsupportedCompileSdk=35,36" >> android/gradle.properties
 
-      - name: Fix Top & Bottom System Bars (Safe Area Android 15/16)
+      - name: Fix Top & Bottom System Bars (Android 15/16 Safe Area)
         run: |
           STYLES="android/app/src/main/res/values/styles.xml"
           if [ -f "$STYLES" ] && ! grep -q "windowOptOutEdgeToEdgeEnforcement" "$STYLES"; then
@@ -195,39 +194,16 @@ jobs:
           }
           EOF
 
-      - name: Make Gradlew Executable
-        run: chmod +x android/gradlew
-
-      - name: Build APK 1 - Personal Master Unlimited + Keygen
+      - name: Make Gradlew Executable & Build APK
         run: |
-          echo 'window.EKO_EDITION = "OWNER";' > www/edition.js
-          npx cap copy android
-          sed -i 's/applicationId "[^"]*"/applicationId "com.ekohunter.master"/g' android/app/build.gradle
-          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">EkoHunter Master</string>|g' android/app/src/main/res/values/strings.xml
-          sed -i 's|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">EkoHunter Master</string>|g' android/app/src/main/res/values/strings.xml
+          chmod +x android/gradlew
+          sed -i 's/applicationId "[^"]*"/applicationId "com.ekohunter.trialpro"/g' android/app/build.gradle
           (cd android && ./gradlew assembleDebug --no-daemon)
-          mkdir -p out_owner
-          cp android/app/build/outputs/apk/debug/*.apk out_owner/EkoHunter-Master-Personale-Illimitato.apk
+          mkdir -p dist_apk
+          cp android/app/build/outputs/apk/debug/*.apk dist_apk/EkoHunter-Global-100Day-4.99EUR.apk
 
-      - name: Build APK 2 - Client Edition (100 Leads/Day Limit + Paid Unlock)
-        run: |
-          echo 'window.EKO_EDITION = "CLIENT";' > www/edition.js
-          npx cap copy android
-          sed -i 's/applicationId "[^"]*"/applicationId "com.ekohunter.globalpro"/g' android/app/build.gradle
-          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">EkoHunter Global</string>|g' android/app/src/main/res/values/strings.xml
-          sed -i 's|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">EkoHunter Global</string>|g' android/app/src/main/res/values/strings.xml
-          (cd android && ./gradlew clean assembleDebug --no-daemon)
-          mkdir -p out_client
-          cp android/app/build/outputs/apk/debug/*.apk out_client/EkoHunter-Clienti-Limite100.apk
-
-      - name: Upload Personal Master Unlimited APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 1-EkoHunter-PERSONALE-MASTER-APK
-          path: out_owner/*.apk
-
-      - name: Upload Client 100-Day-Limit APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: 2-EkoHunter-CLIENTI-100GIORNO-APK
-          path: out_client/*.apk
+          name: EkoHunter-100Day-Pay499-APK
+          path: dist_apk/*.apk
