@@ -10,9 +10,8 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- Top Header -->
   <header class="app-header">
-    <div class="app-title" data-i18n="appTitle">EkoHunter Global</div>
+    <div id="appTitleText" class="app-title" data-i18n="appTitle">EkoHunter Global</div>
     <div id="statusBadge" class="status-pill" data-i18n="statusIdle">IDLE</div>
   </header>
 
@@ -21,6 +20,20 @@
     <!-- TAB 1: HUNTER DASHBOARD -->
     <section id="tabHunt" class="tab-view active">
 
+      <!-- Daily Quota Bar (Visible only on Client 100/day Edition before unlock) -->
+      <div id="quotaCard" class="card quota-card" style="display:none;">
+        <div class="quota-row">
+          <div>
+            <span data-i18n="dailyQuotaLabel">Daily Free Quota:</span>
+            <strong id="valDailyCount">0</strong> / <strong id="valDailyMax">100</strong>
+          </div>
+          <button id="btnJumpUnlock" class="quota-unlock-btn" data-i18n="btnUnlockShort">UNLOCK PRO</button>
+        </div>
+        <div class="quota-track">
+          <div id="quotaFillBar" class="quota-fill"></div>
+        </div>
+      </div>
+
       <!-- Anti-Ban Status Card -->
       <div class="card">
         <div class="antiban-top">
@@ -28,7 +41,7 @@
             <div class="antiban-title" data-i18n="antiBanTitle">Anti-Ban: APEX v7 SMART GUARD</div>
             <div class="antiban-sub">
               <span data-i18n="ipUnlocks">IP Rotations:</span> <strong id="valIpUnlocks">0</strong> |
-              <span data-i18n="activeProxies">Active Routes:</span> <strong id="valActiveProxies">3</strong>
+              <span data-i18n="activeProxies">Active Routes:</span> <strong id="valActiveProxies">2</strong>
             </div>
           </div>
           <div class="ip-box">
@@ -51,20 +64,21 @@
       <div class="card">
         <label class="field-label" for="marketSelect" data-i18n="selectMarketLabel">Target Market & Legal Registry Filter</label>
         <select id="marketSelect" class="select-box">
-          <option value="IT" data-i18n="marketIT">Italy (All Regions + Sicily & Sardinia) — P.IVA / SRL / SPA</option>
+          <option value="IT" data-i18n="marketIT">Italy (All Regions + Islands) — P.IVA / SRL / SPA</option>
           <option value="DE" data-i18n="marketDE">Germany (All 16 States) — USt-IdNr / HRB / GmbH</option>
           <option value="FR_CLUSTER" data-i18n="marketFR_CLUSTER">France + Belgium + Switzerland — SIRET / TVA / CHE</option>
-          <option value="GB" data-i18n="marketGB">United Kingdom — VAT / Ltd</option>
-          <option value="US" data-i18n="marketUS">United States (All 50 States) — EIN / LLC / Inc / Corp</option>
+          <option value="NL" data-i18n="marketNL">Netherlands (All 12 Provinces) — KvK / BTW / B.V.</option>
+          <option value="GB" data-i18n="marketGB">United Kingdom — VAT / Company Reg / Ltd</option>
+          <option value="US" data-i18n="marketUS">United States — EIN / License / LLC / Inc</option>
         </select>
 
         <label class="checkbox-row">
           <input type="checkbox" id="strictVerifiedCheck" checked />
-          <span data-i18n="verifiedOnlyToggle">Strict Mode: Save ONLY companies with verified VAT / Tax ID / Legal Entity</span>
+          <span data-i18n="verifiedOnlyToggle">Strict Mode: Save ONLY registered B2B companies (VAT / KvK / Tax ID)</span>
         </label>
       </div>
 
-      <!-- Main Control Buttons -->
+      <!-- Control Buttons -->
       <div class="btn-row-2">
         <button id="btnStartHunt" class="btn btn-start" data-i18n="btnStart">START HUNTING</button>
         <button id="btnStopDocx" class="btn btn-stop" data-i18n="btnStopDocx">STOP & CREATE DOCX</button>
@@ -93,7 +107,7 @@
         </div>
       </div>
 
-      <!-- Qualified B2B Leads List -->
+      <!-- Qualified Leads List -->
       <div class="card">
         <div class="leads-header" data-i18n="qualifiedHeader">Latest Qualified B2B Clients</div>
         <div id="leadsContainer"></div>
@@ -101,34 +115,73 @@
 
     </section>
 
-    <!-- TAB 2: IN-APP PURCHASE STORE (REMOVE BOTTOM AD BANNER) -->
-    <section id="tabStore" class="tab-view">
-      <div class="card pro-card">
-        <div style="font-size:2.3rem;margin-bottom:8px;">🛡️</div>
-        <h2 style="font-size:1.25rem;color:#fbbf24;margin-bottom:8px;" data-i18n="storeTitle">Remove Ads — EkoHunter Pro</h2>
-        <p style="font-size:0.88rem;color:#cbd5e1;line-height:1.45;" data-i18n="storeSubtitle">
-          Support development and enjoy a 100% distraction-free full-screen B2B workspace without the bottom advertising banner.
+    <!-- TAB 2: CLIENT UNLOCK PRO  /  OWNER ADMIN KEYGEN -->
+    <section id="tabLicense" class="tab-view">
+
+      <!-- PANEL A: SHOWN ONLY IN CLIENT APK -->
+      <div id="clientUnlockPanel" class="card pro-card">
+        <h2 style="font-size:1.22rem;color:#fbbf24;margin-bottom:8px;" data-i18n="unlockTitle">Unlock Unlimited B2B Leads</h2>
+        <p style="font-size:0.86rem;color:#cbd5e1;line-height:1.45;margin-bottom:14px;" data-i18n="unlockSubtitle">
+          The trial edition allows up to 100 qualified companies per day. Follow the 3 steps below to remove the daily limit permanently.
         </p>
 
-        <div class="pro-features">
-          <div data-i18n="storeFeature1">✓ Permanently remove the bottom banner advertisement</div>
-          <div data-i18n="storeFeature2">✓ Extra vertical screen space for live qualified leads</div>
-          <div data-i18n="storeFeature3">✓ One-time purchase linked to your Google Play account</div>
+        <div id="proUnlockedBanner" class="unlocked-banner" style="display:none;" data-i18n="proActiveBadge">
+          UNLIMITED PRO LICENSE ACTIVE
         </div>
 
-        <div id="proStatusBadge" class="status-pill running" style="display:none;margin-bottom:14px;">PRO ACTIVE</div>
+        <div id="clientLockSteps">
+          <div class="step-box">
+            <div class="field-label" data-i18n="deviceIdLabel">Your Personal Device ID</div>
+            <div id="valMyDeviceId" class="code-display">EKO-0000-0000</div>
+            <button id="btnCopyDeviceId" class="btn" style="background:#1e293b;padding:10px;font-size:0.8rem;" data-i18n="btnCopyId">Copy Device ID</button>
+          </div>
 
-        <button id="btnBuyNoAds" class="btn btn-start" style="margin-bottom:12px;" data-i18n="btnBuyNoAds">
-          REMOVE ADS FOREVER — €4.99
-        </button>
+          <div class="step-box">
+            <div class="field-label" data-i18n="step1Title">Step 1 — Complete Payment</div>
+            <button id="btnOpenPayLink" class="btn btn-start" style="margin-bottom:8px;"></button>
+            <div id="ibanBox" style="font-size:0.78rem;color:#94a3b8;word-break:break-all;display:none;">
+              IBAN: <strong id="valIbanText" style="color:#e2e8f0;"></strong>
+            </div>
+          </div>
 
-        <button id="btnRestorePurchase" class="btn" style="background:#1e293b;font-size:0.84rem;" data-i18n="btnRestorePurchase">
-          Restore Previous Purchase
-        </button>
+          <div class="step-box">
+            <div class="field-label" data-i18n="step2Title">Step 2 — Send Device ID for Unlock</div>
+            <div class="btn-row-2" style="margin-bottom:0;">
+              <button id="btnSendWhatsapp" class="btn" style="background:#059669;font-size:0.82rem;" data-i18n="btnSendWa">Send via WhatsApp</button>
+              <button id="btnSendEmail" class="btn" style="background:#2563eb;font-size:0.82rem;" data-i18n="btnSendMail">Send via Email</button>
+            </div>
+          </div>
+
+          <div class="step-box">
+            <div class="field-label" data-i18n="step3Title">Step 3 — Enter Unlock Code</div>
+            <input type="text" id="inputUnlockCode" class="input-box" placeholder="PRO-XXXX-XXXX" />
+            <button id="btnVerifyCode" class="btn btn-purple" style="margin-bottom:0;" data-i18n="btnActivateCode">ACTIVATE UNLIMITED LICENSE</button>
+          </div>
+        </div>
       </div>
+
+      <!-- PANEL B: SHOWN ONLY IN YOUR PERSONAL MASTER APK -->
+      <div id="ownerKeygenPanel" class="card" style="display:none;">
+        <h2 style="font-size:1.18rem;color:#34d399;margin-bottom:6px;">🔑 Admin Keygen — Generatore Codici Clienti</h2>
+        <p style="font-size:0.84rem;color:#94a3b8;line-height:1.45;margin-bottom:14px;">
+          Questa è la tua versione Master personale illimitata. Quando un cliente ti paga e ti invia il suo ID Dispositivo (es. EKO-XXXX-XXXX), incollalo qui sotto per generare il suo codice di sblocco personale.
+        </p>
+
+        <label class="field-label" for="inputClientDeviceId">ID Dispositivo ricevuto dal Cliente</label>
+        <input type="text" id="inputClientDeviceId" class="input-box" placeholder="EKO-1234-ABCD" />
+
+        <button id="btnGenerateKey" class="btn btn-start" style="margin-bottom:14px;">GENERA CODICE DI SBLOCCO</button>
+
+        <div id="generatedKeyBox" class="step-box" style="display:none;">
+          <div class="field-label">Codice da inviare al Cliente:</div>
+          <div id="valGeneratedKey" class="code-display" style="color:#34d399;">PRO-0000-0000</div>
+          <button id="btnCopyGeneratedKey" class="btn btn-blue" style="margin-bottom:0;">COPIA CODICE DA INVIARE</button>
+        </div>
+      </div>
+
     </section>
 
-    <!-- TAB 3: SETTINGS (MULTILINGUAL) + USER GUIDE -->
+    <!-- TAB 3: SETTINGS & GUIDE -->
     <section id="tabSettings" class="tab-view">
       <div class="card">
         <h2 style="font-size:1.1rem;margin-bottom:14px;color:#38bdf8;" data-i18n="settingsTitle">Settings & Configuration</h2>
@@ -146,9 +199,9 @@
         <div style="margin-bottom:16px;">
           <label class="field-label" for="speedSelect" data-i18n="speedSettingLabel">Anti-Ban Pacing Mode</label>
           <select id="speedSelect" class="select-box">
-            <option value="safe" data-i18n="speedSafe">Balanced Safe (10-14 sites/min — Recommended Anti-Ban)</option>
-            <option value="stealth" data-i18n="speedStealth">Ultra Stealth (5-8 sites/min — Zero Block Risk)</option>
-            <option value="fast" data-i18n="speedFast">Fast Burst (16-20 sites/min — Higher Proxy Rotation)</option>
+            <option value="safe" data-i18n="speedSafe">Balanced Safe (10-14 sites/min — Recommended)</option>
+            <option value="stealth" data-i18n="speedStealth">Ultra Stealth (5-8 sites/min — Lowest Block Risk)</option>
+            <option value="fast" data-i18n="speedFast">Fast Burst (16-20 sites/min — Frequent Rotation)</option>
           </select>
         </div>
 
@@ -158,7 +211,6 @@
         </div>
       </div>
 
-      <!-- Integrated User Guide -->
       <div class="card">
         <h3 style="font-size:1.02rem;color:#34d399;margin-bottom:12px;" data-i18n="guideTitle">📖 Official User Guide</h3>
         <ul id="guideStepsList" class="guide-list"></ul>
@@ -167,15 +219,15 @@
 
   </main>
 
-  <!-- Bottom Tab Navigation -->
+  <!-- Clean Ad-Free Bottom Navigation -->
   <nav class="bottom-nav">
     <button class="nav-btn active" data-target="tabHunt">
       <span>🎯</span>
       <span data-i18n="navHunt">Hunter</span>
     </button>
-    <button class="nav-btn" data-target="tabStore">
-      <span>💎</span>
-      <span data-i18n="navStore">No-Ads Pro</span>
+    <button class="nav-btn" data-target="tabLicense">
+      <span>🔑</span>
+      <span id="navLicenseLabel" data-i18n="navUnlock">Unlock Pro</span>
     </button>
     <button class="nav-btn" data-target="tabSettings">
       <span>⚙️</span>
@@ -183,12 +235,7 @@
     </button>
   </nav>
 
-  <!-- Small Bottom Ad Banner Slot -->
-  <div id="adBannerPlaceholder" class="ad-banner-slot">
-    <span data-i18n="adPlaceholderText">Sponsored AdMob Banner • Tap 'No-Ads Pro' to remove</span>
-  </div>
-
-  <!-- Scripts -->
+  <script src="edition.js"></script>
   <script src="i18n.js"></script>
   <script src="markets.js"></script>
   <script src="docx-builder.js"></script>
