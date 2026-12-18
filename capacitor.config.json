@@ -1,0 +1,10 @@
+{
+  "appId": "com.ekohunter.b2bglobal",
+  "appName": "EkoHunter Global",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
