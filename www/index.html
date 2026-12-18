@@ -11,7 +11,7 @@
   <div id="toast" class="toast"></div>
 
   <header class="app-header">
-    <div id="appTitleText" class="app-title" data-i18n="appTitle">EkoHunter Global</div>
+    <div class="app-title" data-i18n="appTitle">EkoHunter Global</div>
     <div id="statusBadge" class="status-pill" data-i18n="statusIdle">IDLE</div>
   </header>
 
@@ -20,14 +20,14 @@
     <!-- TAB 1: HUNTER DASHBOARD -->
     <section id="tabHunt" class="tab-view active">
 
-      <!-- Daily Quota Bar (Visible only on Client 100/day Edition before unlock) -->
-      <div id="quotaCard" class="card quota-card" style="display:none;">
+      <!-- Barra Limite 100 Clienti al Giorno -->
+      <div class="card quota-card">
         <div class="quota-row">
           <div>
-            <span data-i18n="dailyQuotaLabel">Daily Free Quota:</span>
+            <span data-i18n="dailyQuotaLabel">Daily Quota:</span>
             <strong id="valDailyCount">0</strong> / <strong id="valDailyMax">100</strong>
           </div>
-          <button id="btnJumpUnlock" class="quota-unlock-btn" data-i18n="btnUnlockShort">UNLOCK PRO</button>
+          <button id="btnJumpUnlock" class="quota-unlock-btn" data-i18n="btnUnlockShort">UNLOCK PRO • €4.99</button>
         </div>
         <div class="quota-track">
           <div id="quotaFillBar" class="quota-fill"></div>
@@ -64,7 +64,7 @@
       <div class="card">
         <label class="field-label" for="marketSelect" data-i18n="selectMarketLabel">Target Market & Legal Registry Filter</label>
         <select id="marketSelect" class="select-box">
-          <option value="IT" data-i18n="marketIT">Italy (All Regions + Islands) — P.IVA / SRL / SPA</option>
+          <option value="IT" data-i18n="marketIT">Italy (All Regions + Sicily & Sardinia) — P.IVA / SRL / SPA</option>
           <option value="DE" data-i18n="marketDE">Germany (All 16 States) — USt-IdNr / HRB / GmbH</option>
           <option value="FR_CLUSTER" data-i18n="marketFR_CLUSTER">France + Belgium + Switzerland — SIRET / TVA / CHE</option>
           <option value="NL" data-i18n="marketNL">Netherlands (All 12 Provinces) — KvK / BTW / B.V.</option>
@@ -78,7 +78,7 @@
         </label>
       </div>
 
-      <!-- Control Buttons -->
+      <!-- Main Control Buttons -->
       <div class="btn-row-2">
         <button id="btnStartHunt" class="btn btn-start" data-i18n="btnStart">START HUNTING</button>
         <button id="btnStopDocx" class="btn btn-stop" data-i18n="btnStopDocx">STOP & CREATE DOCX</button>
@@ -115,73 +115,71 @@
 
     </section>
 
-    <!-- TAB 2: CLIENT UNLOCK PRO  /  OWNER ADMIN KEYGEN -->
-    <section id="tabLicense" class="tab-view">
-
-      <!-- PANEL A: SHOWN ONLY IN CLIENT APK -->
-      <div id="clientUnlockPanel" class="card pro-card">
-        <h2 style="font-size:1.22rem;color:#fbbf24;margin-bottom:8px;" data-i18n="unlockTitle">Unlock Unlimited B2B Leads</h2>
+    <!-- TAB 2: PAGAMENTO 4,99€ (IBAN / BLIK) & WHATSAPP PER RICEVERE L'APP SBLOCCATA -->
+    <section id="tabUnlock" class="tab-view">
+      <div class="card pro-card">
+        <div class="price-pill">PRO UNLIMITED • 4,99 €</div>
+        <h2 style="font-size:1.2rem;color:#fbbf24;margin-bottom:8px;" data-i18n="unlockTitle">
+          Unlock Unlimited B2B Searches — €4.99
+        </h2>
         <p style="font-size:0.86rem;color:#cbd5e1;line-height:1.45;margin-bottom:14px;" data-i18n="unlockSubtitle">
-          The trial edition allows up to 100 qualified companies per day. Follow the 3 steps below to remove the daily limit permanently.
+          This version allows up to 100 qualified companies per day. Pay €4.99 via Bank Transfer (IBAN) or BLIK on Phone, enter your Name/Company below, and tap the WhatsApp button to receive the Unlimited Unlocked App directly on WhatsApp.
         </p>
 
-        <div id="proUnlockedBanner" class="unlocked-banner" style="display:none;" data-i18n="proActiveBadge">
-          UNLIMITED PRO LICENSE ACTIVE
+        <!-- Intestatario Obbligatorio -->
+        <div class="pay-box">
+          <div class="field-label" data-i18n="beneficiaryLabel">Beneficiary / Account Holder (Required)</div>
+          <div class="pay-value">Grodzicki Cezary Mateusz</div>
+          <button id="btnCopyHolder" class="btn btn-copy" data-i18n="btnCopyHolder">Copy Beneficiary Name</button>
         </div>
 
-        <div id="clientLockSteps">
-          <div class="step-box">
-            <div class="field-label" data-i18n="deviceIdLabel">Your Personal Device ID</div>
-            <div id="valMyDeviceId" class="code-display">EKO-0000-0000</div>
-            <button id="btnCopyDeviceId" class="btn" style="background:#1e293b;padding:10px;font-size:0.8rem;" data-i18n="btnCopyId">Copy Device ID</button>
+        <!-- Opzione 1: Bonifico Bancario IBAN -->
+        <div class="pay-box">
+          <div class="field-label" data-i18n="ibanMethodTitle">Option 1 — Bank Transfer (IBAN) • €4.99</div>
+          <div class="pay-value mono">IT85 X053 8766 4800 0000 2473 819</div>
+          <div class="pay-note" data-i18n="ibanCausalNote">
+            Transfer Reference: Write your Name / Company + EkoHunter Pro
           </div>
+          <button id="btnCopyIban" class="btn btn-copy" data-i18n="btnCopyIban">Copy IBAN</button>
+        </div>
 
-          <div class="step-box">
-            <div class="field-label" data-i18n="step1Title">Step 1 — Complete Payment</div>
-            <button id="btnOpenPayLink" class="btn btn-start" style="margin-bottom:8px;"></button>
-            <div id="ibanBox" style="font-size:0.78rem;color:#94a3b8;word-break:break-all;display:none;">
-              IBAN: <strong id="valIbanText" style="color:#e2e8f0;"></strong>
-            </div>
+        <!-- Opzione 2: BLIK su Telefono -->
+        <div class="pay-box">
+          <div class="field-label" data-i18n="blikMethodTitle">Option 2 — BLIK on Phone (Przelew na telefon) • €4.99</div>
+          <div class="pay-value mono" style="color:#34d399;">+48 731 555 289</div>
+          <div class="pay-note" data-i18n="blikNote">
+            Recipient: Grodzicki Cezary Mateusz • Write your Name in the BLIK title
           </div>
+          <button id="btnCopyBlik" class="btn btn-copy" data-i18n="btnCopyBlik">Copy BLIK Phone (731555289)</button>
+        </div>
 
-          <div class="step-box">
-            <div class="field-label" data-i18n="step2Title">Step 2 — Send Device ID for Unlock</div>
-            <div class="btn-row-2" style="margin-bottom:0;">
-              <button id="btnSendWhatsapp" class="btn" style="background:#059669;font-size:0.82rem;" data-i18n="btnSendWa">Send via WhatsApp</button>
-              <button id="btnSendEmail" class="btn" style="background:#2563eb;font-size:0.82rem;" data-i18n="btnSendMail">Send via Email</button>
-            </div>
-          </div>
+        <!-- Modulo Intestazione Cliente + Pulsante WhatsApp +48 731 555 289 -->
+        <div class="pay-box highlight-wa">
+          <label class="field-label" for="inputPayerName" data-i18n="senderNameLabel">
+            Your Full Name / Company (used on Bank Transfer or BLIK)
+          </label>
+          <input type="text" id="inputPayerName" class="input-box" placeholder="Ex: Rossi Serramenti SRL / Jan Kowalski" />
 
-          <div class="step-box">
-            <div class="field-label" data-i18n="step3Title">Step 3 — Enter Unlock Code</div>
-            <input type="text" id="inputUnlockCode" class="input-box" placeholder="PRO-XXXX-XXXX" />
-            <button id="btnVerifyCode" class="btn btn-purple" style="margin-bottom:0;" data-i18n="btnActivateCode">ACTIVATE UNLIMITED LICENSE</button>
+          <label class="field-label" for="selectPayMethod" data-i18n="payMethodUsedLabel">
+            Payment Method Used
+          </label>
+          <select id="selectPayMethod" class="select-box" style="margin-bottom:12px;">
+            <option value="IBAN" data-i18n="optMethodIban">Bank Transfer (IBAN — €4.99)</option>
+            <option value="BLIK" data-i18n="optMethodBlik">BLIK on Phone (+48 731 555 289 — €4.99)</option>
+          </select>
+
+          <button id="btnWhatsappUnlock" class="btn btn-whatsapp" data-i18n="btnWhatsappSend">
+            📲 WhatsApp (+48 731 555 289) — Get Unlocked App
+          </button>
+          <div class="pay-note" style="text-align:center;margin-top:8px;margin-bottom:0;" data-i18n="whatsappHint">
+            Attach your payment confirmation screenshot in the WhatsApp chat to receive the unlocked APK immediately.
           </div>
         </div>
+
       </div>
-
-      <!-- PANEL B: SHOWN ONLY IN YOUR PERSONAL MASTER APK -->
-      <div id="ownerKeygenPanel" class="card" style="display:none;">
-        <h2 style="font-size:1.18rem;color:#34d399;margin-bottom:6px;">🔑 Admin Keygen — Generatore Codici Clienti</h2>
-        <p style="font-size:0.84rem;color:#94a3b8;line-height:1.45;margin-bottom:14px;">
-          Questa è la tua versione Master personale illimitata. Quando un cliente ti paga e ti invia il suo ID Dispositivo (es. EKO-XXXX-XXXX), incollalo qui sotto per generare il suo codice di sblocco personale.
-        </p>
-
-        <label class="field-label" for="inputClientDeviceId">ID Dispositivo ricevuto dal Cliente</label>
-        <input type="text" id="inputClientDeviceId" class="input-box" placeholder="EKO-1234-ABCD" />
-
-        <button id="btnGenerateKey" class="btn btn-start" style="margin-bottom:14px;">GENERA CODICE DI SBLOCCO</button>
-
-        <div id="generatedKeyBox" class="step-box" style="display:none;">
-          <div class="field-label">Codice da inviare al Cliente:</div>
-          <div id="valGeneratedKey" class="code-display" style="color:#34d399;">PRO-0000-0000</div>
-          <button id="btnCopyGeneratedKey" class="btn btn-blue" style="margin-bottom:0;">COPIA CODICE DA INVIARE</button>
-        </div>
-      </div>
-
     </section>
 
-    <!-- TAB 3: SETTINGS & GUIDE -->
+    <!-- TAB 3: SETTINGS & USER GUIDE -->
     <section id="tabSettings" class="tab-view">
       <div class="card">
         <h2 style="font-size:1.1rem;margin-bottom:14px;color:#38bdf8;" data-i18n="settingsTitle">Settings & Configuration</h2>
@@ -219,15 +217,15 @@
 
   </main>
 
-  <!-- Clean Ad-Free Bottom Navigation -->
+  <!-- Barra Navigazione Inferiore (Senza Pubblicità) -->
   <nav class="bottom-nav">
     <button class="nav-btn active" data-target="tabHunt">
       <span>🎯</span>
       <span data-i18n="navHunt">Hunter</span>
     </button>
-    <button class="nav-btn" data-target="tabLicense">
-      <span>🔑</span>
-      <span id="navLicenseLabel" data-i18n="navUnlock">Unlock Pro</span>
+    <button class="nav-btn" data-target="tabUnlock">
+      <span>🔓</span>
+      <span data-i18n="navUnlock">Unlock €4.99</span>
     </button>
     <button class="nav-btn" data-target="tabSettings">
       <span>⚙️</span>
@@ -235,7 +233,6 @@
     </button>
   </nav>
 
-  <script src="edition.js"></script>
   <script src="i18n.js"></script>
   <script src="markets.js"></script>
   <script src="docx-builder.js"></script>
