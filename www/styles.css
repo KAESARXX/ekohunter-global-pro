@@ -80,7 +80,7 @@ body {
 }
 
 .quota-card {
-  border-color: rgba(245, 158, 11, 0.5);
+  border-color: rgba(245, 158, 11, 0.55);
   padding: 12px 14px;
 }
 
@@ -97,7 +97,7 @@ body {
   color: #070d19;
   border: none;
   border-radius: 8px;
-  padding: 5px 10px;
+  padding: 6px 11px;
   font-size: 0.74rem;
   font-weight: 900;
   cursor: pointer;
@@ -136,8 +136,8 @@ body {
 
 .field-label {
   display: block;
-  font-size: 0.76rem;
-  font-weight: 700;
+  font-size: 0.75rem;
+  font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.4px;
   color: #93c5fd;
@@ -157,12 +157,7 @@ body {
 }
 
 .input-box {
-  text-align: center;
-  letter-spacing: 1px;
-  font-family: "Courier New", monospace;
-  font-size: 1rem;
-  margin-bottom: 10px;
-  text-transform: uppercase;
+  margin-bottom: 12px;
 }
 
 .checkbox-row {
@@ -200,6 +195,76 @@ body {
 .btn-stop { background: linear-gradient(135deg, #ef4444, #dc2626); }
 .btn-blue { background: linear-gradient(135deg, #3b82f6, #2563eb); margin-bottom: 11px; }
 .btn-purple { background: linear-gradient(135deg, #a855f7, #7e22ce); margin-bottom: 14px; }
+
+.btn-copy {
+  background: #1e293b;
+  border: 1px solid #334155;
+  padding: 9px 12px;
+  font-size: 0.8rem;
+  border-radius: 10px;
+}
+
+.btn-whatsapp {
+  background: linear-gradient(135deg, #25D366, #128C7E);
+  color: #ffffff;
+  font-size: 0.95rem;
+  padding: 15px 14px;
+  box-shadow: 0 4px 14px rgba(37, 211, 102, 0.28);
+}
+
+.pro-card {
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.price-pill {
+  display: inline-block;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  margin-bottom: 10px;
+}
+
+.pay-box {
+  background: #0b1220;
+  border: 1px solid #1e2d4a;
+  border-radius: 13px;
+  padding: 13px;
+  margin-bottom: 12px;
+}
+
+.pay-box.highlight-wa {
+  border-color: rgba(37, 211, 102, 0.5);
+  background: rgba(11, 18, 32, 0.95);
+}
+
+.pay-value {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #f8fafc;
+  background: #10192b;
+  padding: 10px;
+  border-radius: 9px;
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+
+.pay-value.mono {
+  font-family: "Courier New", monospace;
+  color: #38bdf8;
+  font-size: 0.96rem;
+  letter-spacing: 0.4px;
+}
+
+.pay-note {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  margin-bottom: 9px;
+  line-height: 1.38;
+}
 
 .stats-grid {
   display: grid;
@@ -239,39 +304,6 @@ body {
   font-weight: 700;
   font-size: 0.74rem;
   margin-right: 5px;
-}
-
-.step-box {
-  background: #0b1220;
-  border: 1px solid #1e2d4a;
-  border-radius: 12px;
-  padding: 12px;
-  margin-bottom: 12px;
-  text-align: left;
-}
-
-.code-display {
-  font-family: "Courier New", monospace;
-  font-size: 1.2rem;
-  font-weight: 900;
-  color: #fbbf24;
-  text-align: center;
-  padding: 8px;
-  background: #10192b;
-  border-radius: 10px;
-  margin-bottom: 8px;
-  letter-spacing: 1px;
-}
-
-.unlocked-banner {
-  background: rgba(16, 185, 129, 0.2);
-  border: 1px solid #10b981;
-  color: #34d399;
-  font-weight: 900;
-  padding: 14px;
-  border-radius: 12px;
-  text-align: center;
-  margin-top: 10px;
 }
 
 .guide-list { list-style: none; }
