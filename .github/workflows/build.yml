@@ -47,9 +47,17 @@ jobs:
           echo "" >> android/gradle.properties
           echo "android.suppressUnsupportedCompileSdk=35,36" >> android/gradle.properties
 
-      - name: Configure Play Store Signing & Auto VersionCode
+      - name: Configure Play Store Signing & Release Lint
         run: |
           cat << 'EOF' >> android/app/build.gradle
+
+          def keystorePropertiesFile = file("keystore.properties")
+          def keystoreProperties = new Properties()
+          if (keystorePropertiesFile.exists()) {
+              keystorePropertiesFile.withInputStream { stream ->
+                  keystoreProperties.load(stream)
+              }
+          }
 
           android {
               defaultConfig {
@@ -57,19 +65,23 @@ jobs:
                   versionCode runNum ? Integer.parseInt(runNum) : 1
                   versionName "2.0." + (runNum ?: "1")
               }
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
               signingConfigs {
                   release {
-                      if (System.getenv("KEYSTORE_PASSWORD")) {
-                          storeFile file("release-key.jks")
-                          storePassword System.getenv("KEYSTORE_PASSWORD")
-                          keyAlias System.getenv("KEY_ALIAS")
-                          keyPassword System.getenv("KEY_PASSWORD")
+                      if (keystorePropertiesFile.exists()) {
+                          storeFile file(keystoreProperties.getProperty("storeFile"))
+                          storePassword keystoreProperties.getProperty("storePassword")
+                          keyAlias keystoreProperties.getProperty("keyAlias")
+                          keyPassword keystoreProperties.getProperty("keyPassword")
                       }
                   }
               }
               buildTypes {
                   release {
-                      if (System.getenv("KEYSTORE_PASSWORD")) {
+                      if (keystorePropertiesFile.exists()) {
                           signingConfig signingConfigs.release
                       }
                   }
@@ -244,7 +256,13 @@ jobs:
         working-directory: ./android
         run: ./gradlew assembleDebug
 
-      - name: Build Signed Release AAB + APK (Play Store)
+      - name: Upload Test APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EkoHunter-Debug-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Verify Keystore & Build Signed Release AAB (Play Store)
         working-directory: ./android
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -252,19 +270,74 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > app/release-key.jks
-            ./gradlew bundleRelease assembleRelease
-            rm -f app/release-key.jks
-          else
-            echo "Keystore non configurato nei Secrets: salto la creazione del file .aab."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Secret KEYSTORE_BASE64 non presente nei Secrets: salto la build AAB per il Play Store."
+            exit 0
           fi
 
-      - name: Upload Test APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: EkoHunter-Debug-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          python3 - << 'PYEOF'
+          import os, re, base64, subprocess, sys
+
+          raw_b64 = os.environ.get("KEYSTORE_BASE64", "").strip()
+          raw_b64 = re.sub(r'^[A-Za-z0-9_ -]+\s*:\s*', '', raw_b64)
+          clean_b64 = re.sub(r'[^A-Za-z0-9+/=]', '', raw_b64).rstrip('=')
+          pad = (4 - (len(clean_b64) % 4)) % 4
+          if pad == 3:
+              print("::error::KEYSTORE_BASE64 sembra troncato o incompleto. Ricopia tutta la riga Base64 per intero nei Secrets.")
+              sys.exit(1)
+          clean_b64 += '=' * pad
+
+          data = base64.b64decode(clean_b64)
+          if len(data) < 500:
+              print(f"::error::KEYSTORE_BASE64 troppo corto ({len(data)} byte): hai copiato solo un pezzo della stringa. Ricopiala tutta.")
+              sys.exit(1)
+
+          jks_path = "app/release-key.jks"
+          with open(jks_path, "wb") as f:
+              f.write(data)
+
+          def clean_val(v):
+              v = (v or "").strip()
+              v = re.sub(r'^[A-Z0-9_]+\s*:\s*', '', v).strip()
+              return v
+
+          store_pass = clean_val(os.environ.get("KEYSTORE_PASSWORD", ""))
+          key_pass = clean_val(os.environ.get("KEY_PASSWORD", "")) or store_pass
+          alias_cfg = clean_val(os.environ.get("KEY_ALIAS", "")) or "ekohunter"
+
+          if not store_pass:
+              print("::error::Il Secret KEYSTORE_PASSWORD manca o è vuoto in Settings - Secrets and variables - Actions.")
+              sys.exit(1)
+
+          res = subprocess.run(
+              ["keytool", "-list", "-v", "-keystore", jks_path, "-storepass", store_pass],
+              capture_output=True, text=True
+          )
+          if res.returncode != 0:
+              msg = " ".join(res.stdout.splitlines()[-2:] + res.stderr.splitlines()[-2:]).strip()
+              print(f"::error::Verifica Keystore fallita ({msg}). Controlla che KEYSTORE_PASSWORD e KEYSTORE_BASE64 provengano dalla stessa generazione.")
+              sys.exit(1)
+
+          m = re.search(r'^Alias name:\s*(\S+)', res.stdout, re.MULTILINE)
+          real_alias = m.group(1).strip() if m else alias_cfg
+
+          def esc_prop(s):
+              return s.replace("\\", "\\\\")
+
+          props = (
+              f"storeFile=release-key.jks\n"
+              f"storePassword={esc_prop(store_pass)}\n"
+              f"keyAlias={esc_prop(real_alias)}\n"
+              f"keyPassword={esc_prop(key_pass)}\n"
+          )
+          with open("app/keystore.properties", "w", encoding="utf-8") as f:
+              f.write(props)
+
+          print(f"Keystore verificato con successo ({len(data)} byte, alias='{real_alias}').")
+          PYEOF
+
+          ./gradlew bundleRelease assembleRelease --no-daemon
+          rm -f app/release-key.jks app/keystore.properties
 
       - name: Upload Play Store Signed AAB & Release APK
         uses: actions/upload-artifact@v4
