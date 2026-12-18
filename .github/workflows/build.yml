@@ -1,4 +1,4 @@
-name: Build EkoHunter APK
+name: Build Android APK & Play Store AAB
 
 on:
   push:
@@ -6,61 +6,58 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Code
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Setup Java 17
+      - name: Set up Java JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Dependencies & Bundle DOCX Engine
-        run: |
-          npm install
-          cp node_modules/docx/build/index.umd.js www/docx.umd.js
+      - name: Install NPM Dependencies
+        run: npm install --legacy-peer-deps
 
-      - name: Sync Capacitor Android Project
+      - name: Add & Sync Capacitor Android Platform
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Configure Android Manifest (Billing & AdMob)
+      - name: Inject Required Android Permissions
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "com.android.vending.BILLING" "$MANIFEST"; then
             sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="com.android.vending.BILLING" />\n    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />|g' "$MANIFEST"
           fi
-          ADMOB_APP="${{ secrets.ADMOB_APP_ID }}"
-          if [ -z "$ADMOB_APP" ]; then
-            ADMOB_APP="ca-app-pub-3940256099942544~3347511713"
-          fi
+          ADMOB_ID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
           if ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
-            sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_APP\"/>\n    </application>\vert{}g" "$MANIFEST"
+            sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_ID\"/>\n    </application>|g" "$MANIFEST"
           fi
+
+      - name: Make Gradlew Executable
+        run: chmod +x android/gradlew
 
       - name: Build Debug APK
         working-directory: ./android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: ./gradlew assembleDebug
 
-      - name: Build Signed Play Store AAB (Optional via Secrets)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Build Signed Release AAB + APK (Only if Keystore is set)
         working-directory: ./android
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -68,24 +65,28 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > app/keystore.jks
-          ./gradlew bundleRelease assembleRelease \
-            -Pandroid.injected.signing.store.file=$(pwd)/app/keystore.jks \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
+            ./gradlew bundleRelease assembleRelease \
+              -Pandroid.injected.signing.store.file=$(pwd)/app/release-key.jks \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          else
+            echo "Keystore non configurato: salto la build Release firmata."
+          fi
 
-      - name: Upload APK Ready to Install
+      - name: Upload Test APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EkoHunter-APK
+          name: EkoHunter-Debug-APK
           path: android/app/build/outputs/apk/debug/*.apk
 
-      - name: Upload Signed Play Store Bundle
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Upload Play Store Signed AAB & Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: EkoHunter-PlayStore-Signed
+          name: EkoHunter-PlayStore-Signed-Bundle-AAB
+          if-no-files-found: ignore
           path: |
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/apk/release/*.apk
