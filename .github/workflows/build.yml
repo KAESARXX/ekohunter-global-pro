@@ -1,4 +1,4 @@
-name: Build Android APK & Play Store AAB
+name: Build Dual APKs (Personal Master + Client 100-Limit)
 
 on:
   push:
@@ -30,8 +30,9 @@ jobs:
       - name: Install NPM Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Add & Sync Capacitor Android Platform
+      - name: Create Default Edition & Add Android Platform
         run: |
+          echo 'window.EKO_EDITION = "CLIENT";' > www/edition.js
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -47,49 +48,7 @@ jobs:
           echo "" >> android/gradle.properties
           echo "android.suppressUnsupportedCompileSdk=35,36" >> android/gradle.properties
 
-      - name: Configure Play Store Signing & Release Lint
-        run: |
-          cat << 'EOF' >> android/app/build.gradle
-
-          def keystorePropertiesFile = file("keystore.properties")
-          def keystoreProperties = new Properties()
-          if (keystorePropertiesFile.exists()) {
-              keystorePropertiesFile.withInputStream { stream ->
-                  keystoreProperties.load(stream)
-              }
-          }
-
-          android {
-              defaultConfig {
-                  def runNum = System.getenv("GITHUB_RUN_NUMBER")
-                  versionCode runNum ? Integer.parseInt(runNum) : 1
-                  versionName "2.0." + (runNum ?: "1")
-              }
-              lint {
-                  checkReleaseBuilds false
-                  abortOnError false
-              }
-              signingConfigs {
-                  release {
-                      if (keystorePropertiesFile.exists()) {
-                          storeFile file(keystoreProperties.getProperty("storeFile"))
-                          storePassword keystoreProperties.getProperty("storePassword")
-                          keyAlias keystoreProperties.getProperty("keyAlias")
-                          keyPassword keystoreProperties.getProperty("keyPassword")
-                      }
-                  }
-              }
-              buildTypes {
-                  release {
-                      if (keystorePropertiesFile.exists()) {
-                          signingConfig signingConfigs.release
-                      }
-                  }
-              }
-          }
-          EOF
-
-      - name: Opt-Out Forced Edge-to-Edge & Fix Top/Bottom System Bars
+      - name: Fix Top & Bottom System Bars (Safe Area Android 15/16)
         run: |
           STYLES="android/app/src/main/res/values/styles.xml"
           if [ -f "$STYLES" ] && ! grep -q "windowOptOutEdgeToEdgeEnforcement" "$STYLES"; then
@@ -127,7 +86,7 @@ jobs:
                   Window window = getWindow();
                   WindowCompat.setDecorFitsSystemWindows(window, true);
                   window.setStatusBarColor(Color.parseColor("#070d19"));
-                  window.setNavigationBarColor(Color.parseColor("#050911"));
+                  window.setNavigationBarColor(Color.parseColor("#0b1324"));
                   window.getDecorView().setBackgroundColor(Color.parseColor("#070d19"));
 
                   WindowInsetsControllerCompat controller =
@@ -236,114 +195,39 @@ jobs:
           }
           EOF
 
-      - name: Inject Required Android Permissions
-        env:
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "com.android.vending.BILLING" "$MANIFEST"; then
-            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="com.android.vending.BILLING" />\n    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />|g' "$MANIFEST"
-          fi
-          ADMOB_ID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
-          if ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
-            sed -i "s|</application>|    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_ID\"/>\n    </application>|g" "$MANIFEST"
-          fi
-
       - name: Make Gradlew Executable
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK
-        working-directory: ./android
-        run: ./gradlew assembleDebug
-
-      - name: Upload Test APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: EkoHunter-Debug-APK
-          path: android/app/build/outputs/apk/debug/*.apk
-
-      - name: Verify Keystore & Build Signed Release AAB (Play Store)
-        working-directory: ./android
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Build APK 1 - Personal Master Unlimited + Keygen
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::warning::Secret KEYSTORE_BASE64 non presente nei Secrets: salto la build AAB per il Play Store."
-            exit 0
-          fi
+          echo 'window.EKO_EDITION = "OWNER";' > www/edition.js
+          npx cap copy android
+          sed -i 's/applicationId "[^"]*"/applicationId "com.ekohunter.master"/g' android/app/build.gradle
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">EkoHunter Master</string>|g' android/app/src/main/res/values/strings.xml
+          sed -i 's|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">EkoHunter Master</string>|g' android/app/src/main/res/values/strings.xml
+          (cd android && ./gradlew assembleDebug --no-daemon)
+          mkdir -p out_owner
+          cp android/app/build/outputs/apk/debug/*.apk out_owner/EkoHunter-Master-Personale-Illimitato.apk
 
-          python3 - << 'PYEOF'
-          import os, re, base64, subprocess, sys
+      - name: Build APK 2 - Client Edition (100 Leads/Day Limit + Paid Unlock)
+        run: |
+          echo 'window.EKO_EDITION = "CLIENT";' > www/edition.js
+          npx cap copy android
+          sed -i 's/applicationId "[^"]*"/applicationId "com.ekohunter.globalpro"/g' android/app/build.gradle
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">EkoHunter Global</string>|g' android/app/src/main/res/values/strings.xml
+          sed -i 's|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">EkoHunter Global</string>|g' android/app/src/main/res/values/strings.xml
+          (cd android && ./gradlew clean assembleDebug --no-daemon)
+          mkdir -p out_client
+          cp android/app/build/outputs/apk/debug/*.apk out_client/EkoHunter-Clienti-Limite100.apk
 
-          raw_b64 = os.environ.get("KEYSTORE_BASE64", "").strip()
-          raw_b64 = re.sub(r'^[A-Za-z0-9_ -]+\s*:\s*', '', raw_b64)
-          clean_b64 = re.sub(r'[^A-Za-z0-9+/=]', '', raw_b64).rstrip('=')
-          pad = (4 - (len(clean_b64) % 4)) % 4
-          if pad == 3:
-              print("::error::KEYSTORE_BASE64 sembra troncato o incompleto. Ricopia tutta la riga Base64 per intero nei Secrets.")
-              sys.exit(1)
-          clean_b64 += '=' * pad
-
-          data = base64.b64decode(clean_b64)
-          if len(data) < 500:
-              print(f"::error::KEYSTORE_BASE64 troppo corto ({len(data)} byte): hai copiato solo un pezzo della stringa. Ricopiala tutta.")
-              sys.exit(1)
-
-          jks_path = "app/release-key.jks"
-          with open(jks_path, "wb") as f:
-              f.write(data)
-
-          def clean_val(v):
-              v = (v or "").strip()
-              v = re.sub(r'^[A-Z0-9_]+\s*:\s*', '', v).strip()
-              return v
-
-          store_pass = clean_val(os.environ.get("KEYSTORE_PASSWORD", ""))
-          key_pass = clean_val(os.environ.get("KEY_PASSWORD", "")) or store_pass
-          alias_cfg = clean_val(os.environ.get("KEY_ALIAS", "")) or "ekohunter"
-
-          if not store_pass:
-              print("::error::Il Secret KEYSTORE_PASSWORD manca o è vuoto in Settings - Secrets and variables - Actions.")
-              sys.exit(1)
-
-          res = subprocess.run(
-              ["keytool", "-list", "-v", "-keystore", jks_path, "-storepass", store_pass],
-              capture_output=True, text=True
-          )
-          if res.returncode != 0:
-              msg = " ".join(res.stdout.splitlines()[-2:] + res.stderr.splitlines()[-2:]).strip()
-              print(f"::error::Verifica Keystore fallita ({msg}). Controlla che KEYSTORE_PASSWORD e KEYSTORE_BASE64 provengano dalla stessa generazione.")
-              sys.exit(1)
-
-          m = re.search(r'^Alias name:\s*(\S+)', res.stdout, re.MULTILINE)
-          real_alias = m.group(1).strip() if m else alias_cfg
-
-          def esc_prop(s):
-              return s.replace("\\", "\\\\")
-
-          props = (
-              f"storeFile=release-key.jks\n"
-              f"storePassword={esc_prop(store_pass)}\n"
-              f"keyAlias={esc_prop(real_alias)}\n"
-              f"keyPassword={esc_prop(key_pass)}\n"
-          )
-          with open("app/keystore.properties", "w", encoding="utf-8") as f:
-              f.write(props)
-
-          print(f"Keystore verificato con successo ({len(data)} byte, alias='{real_alias}').")
-          PYEOF
-
-          ./gradlew bundleRelease assembleRelease --no-daemon
-          rm -f app/release-key.jks app/keystore.properties
-
-      - name: Upload Play Store Signed AAB & Release APK
+      - name: Upload Personal Master Unlimited APK
         uses: actions/upload-artifact@v4
         with:
-          name: EkoHunter-PlayStore-Signed-Bundle-AAB
-          if-no-files-found: ignore
-          path: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/release/*.apk
+          name: 1-EkoHunter-PERSONALE-MASTER-APK
+          path: out_owner/*.apk
+
+      - name: Upload Client 100-Day-Limit APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2-EkoHunter-CLIENTI-100GIORNO-APK
+          path: out_client/*.apk
